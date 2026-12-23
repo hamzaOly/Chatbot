@@ -1,0 +1,22 @@
+# MVP Scope
+
+[Project reference](../../PROJECT_MASTER_REFERENCE.md) · [Acceptance criteria](ACCEPTANCE_CRITERIA.md)
+
+## Problem and Goal
+
+Families ask recurring questions after school and may need to open several Classroom courses to see lessons and homework. A parent can ask about a child by name and receive a subject-by-subject summary for that child's section with the original post links. Approved users can ask questions about enrollment, school hours, holidays, and other official school information.
+
+## Included
+
+- A text-only web app and installable Android APK with a shared backend and database. The assistant supports Modern Standard Arabic, Jordanian Arabic, and English.
+- Parents, students, staff, and the administrator. Sign-in uses Google. Invitations and approvals determine access to sections.
+- All school Classroom courses across all subjects and sections, read through four authorized school accounts. Start with a small pilot across user groups.
+- Section-wide lessons and homework from published announcements, coursework, and materials, with links and daily and weekly summaries. Only the administrator can access the historical weekly archive.
+- One approved read-only Drive folder containing Google Docs and PDFs. When evidence is insufficient, provide the official school phone number for manual follow-up.
+- An admin dashboard for invitations, access, Excel uploads, course mappings, the weekly archive, and generalized question statistics. The administrator sends student invites manually via WhatsApp.
+
+## Deferred
+
+Internal staff documents, individual student assignments, daily history for users, images, automated WhatsApp sending, and past chat history. Source grounding and privacy apply during the pilot.
+
+The schedule is flexible. Use 200 users in the first hour after school as the initial load estimate. See the [architecture](../architecture/SYSTEM_OVERVIEW.md) and [privacy rules](../security/PRIVACY_AND_ACCESS_CONTROL.md).

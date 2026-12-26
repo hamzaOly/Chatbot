@@ -1,33 +1,19 @@
-import os
-import unittest
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
 
 from alembic import command
 from alembic.autogenerate import compare_metadata
-from alembic.config import Config
 from alembic.migration import MigrationContext
 from cryptography.fernet import Fernet
 from sqlalchemy import inspect, text
-from sqlalchemy.engine import make_url
-from sqlalchemy.exc import IntegrityError, OperationalError
+from sqlalchemy.exc import IntegrityError
 
 from app.crypto import TokenCipher
-from app.db import Base, make_engine, make_session_factory
+from app.db import Base
 from app.models import OAuthState, ReaderAccount, SyncRun
+from db_support import TABLES, MigratedDatabaseCase
 
 
-TEST_URL = os.getenv("TEST_DATABASE_URL", "postgresql+psycopg:///al_safwa_test")
-API_DIR = Path(__file__).resolve().parents[1]
-TABLES = {"reader_account", "oauth_state", "sync_run"}
 TOKEN = "fake-refresh-token"
-
-
-def alembic_config() -> Config:
-    config = Config(str(API_DIR / "alembic.ini"))
-    config.set_main_option("sqlalchemy.url", TEST_URL)
-    config.attributes["configure_logging"] = False
-    return config
 
 
 def reader(number=1, subject="fake-subject-1", status="linked", token=b"fake-ciphertext"):
@@ -37,33 +23,7 @@ def reader(number=1, subject="fake-subject-1", status="linked", token=b"fake-cip
     )
 
 
-class DatabaseTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        database = make_url(TEST_URL).database or ""
-        if not database.endswith("_test"):
-            raise RuntimeError("Database tests only run against a database whose name ends in _test.")
-        cls.engine = make_engine(TEST_URL)
-        try:
-            with cls.engine.connect():
-                pass
-        except OperationalError:
-            cls.engine.dispose()
-            raise unittest.SkipTest("The local test database is not available.") from None
-        cls.config = alembic_config()
-        command.downgrade(cls.config, "base")
-        command.upgrade(cls.config, "head")
-
-    @classmethod
-    def tearDownClass(cls):
-        command.downgrade(cls.config, "base")
-        cls.engine.dispose()
-
-    def setUp(self):
-        with self.engine.begin() as connection:
-            connection.execute(text("TRUNCATE reader_account, oauth_state, sync_run RESTART IDENTITY"))
-        self.sessions = make_session_factory(self.engine)
-
+class DatabaseTests(MigratedDatabaseCase):
     def test_migration_matches_the_models(self):
         with self.engine.connect() as connection:
             self.assertTrue(TABLES <= set(inspect(connection).get_table_names()))

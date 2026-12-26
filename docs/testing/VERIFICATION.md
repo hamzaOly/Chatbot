@@ -29,13 +29,14 @@ Recorded on 2026-12-26 at commit `9cde9fd`. Environment: Ubuntu, Python 3.14.4, 
 | V-07 | On Friday before 09:00 the final Thursday summary is shown, including Thursday posts until midnight. | Simulated | [test_homework.py](../../apps/api/tests/test_homework.py). The test also fails under the previous rule, as intended. |
 | V-08 | A failed read returns `unverified` and is not confused with a successful empty read. | Simulated | [test_homework.py](../../apps/api/tests/test_homework.py), 11 tests in total |
 | V-09 | The local demo serves its three scenarios, and the default app excludes the demo routes. | Simulated | [test_homework_demo.py](../../apps/api/tests/test_homework_demo.py), 2 tests |
-| V-10 | Full API suite. | Simulated | 49 tests passed on 2026-12-26 after milestone 2.2. 33 passed before it. |
+| V-10 | Full API suite. | Simulated | 75 tests passed on 2026-12-26 after the 2.3 code. 49 passed after 2.2, and 33 before it. |
 | V-11 | The four reader accounts are personal Gmail accounts, each linked through its own OAuth consent. | Reported | The owner's Classroom Manager project. |
 | V-12 | The reader accounts teach 292 active courses. | Reported | Classroom Manager's first roster sync. Sync duration was not measured. |
 | V-13 | Google expires refresh tokens after 7 days for External apps in Testing. Production removes this limit. Unverified published apps allow up to 100 users with sensitive scopes. | Documented | [Manage App Audience](https://support.google.com/cloud/answer/15549945), [OAuth 2.0 overview](https://developers.google.com/identity/protocols/oauth2), checked 2026-12-26 |
 | V-14 | Token encryption round-trips, rejects a wrong key or damaged value, and keeps secrets and keys out of text form. The key file is owner-only, never replaced, never printed, and rejected when others can read it. | Simulated | [test_crypto.py](../../apps/api/tests/test_crypto.py), 10 tests |
 | V-15 | Migration `0001` matches the models, rolls back and reapplies, and enforces account numbers 1 to 4, unique accounts, and valid statuses. Only ciphertext reaches the database, and SQL logs hide bound values. | Simulated | [test_database.py](../../apps/api/tests/test_database.py), 6 tests on local PostgreSQL 18.7. The log test fails when `hide_parameters` is removed, as intended. |
 | V-16 | Migration `0001` is applied to `al_safwa_dev`. | Live | 2026-12-26. Alembic reports revision `0001`. The three tables are present. |
+| V-17 | Reader linking accepts only local admin requests with the key, and keeps only a state hash and an encrypted PKCE verifier. It consumes each state once and rejects expired or cancelled states without calling Google. It accepts exactly the required scopes plus one older alias, and requires a refresh token and a verified identity. It refuses one Google account under two numbers without revoking its working grant. Refresh marks only the failing account for reconnection. Lists, responses, and logs never contain tokens. | Simulated | [test_reader_accounts.py](../../apps/api/tests/test_reader_accounts.py), 18 tests, and [test_google_oauth.py](../../apps/api/tests/test_google_oauth.py), 8 tests. Breaking the revoke guard, the scope check, or the loopback check makes the matching tests fail. |
 
 ## Open Items
 
@@ -64,7 +65,7 @@ Fill in the result, date, and commit as each check runs.
 | P2-01 | The assistant's dedicated Cloud project has a Web client and shows the publishing status "In production" with the scopes listed in Google integrations, including `openid`. | 2.1 | Reported 2026-12-26: the owner confirmed the Web client and the "In production" status. The scopes are confirmed at the first link in 2.3. |
 | P2-02 | The client secret is stored outside the repository, and `git status` shows no secret file. | 2.1 | Passed 2026-12-26 at commit `5f2ec06`: the client file is in `~/.config/al-safwa/`, with folder mode 700 and file mode 600. No copy is left in Downloads, and the repository holds no secret file. |
 | P2-03 | Migrations apply and roll back on a local test database. | 2.2 | Passed 2026-12-26: see V-15 and V-16. |
-| P2-04 | Simulated linking rejects bad state, wrong scopes, a missing refresh token, and duplicate accounts. | 2.3 | Pending |
+| P2-04 | Simulated linking rejects bad state, wrong scopes, a missing refresh token, and duplicate accounts. | 2.3 | Passed 2026-12-26: see V-17. |
 | P2-05 | All four accounts show `linked` after one consent each. | 2.3 | Pending |
 | P2-06 | A refresh succeeds eight days after linking. | 2.3 | Pending |
 | P2-07 | The first live measurement records course and post counts and duration, with no post text stored. | 2.4 | Pending |

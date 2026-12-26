@@ -184,3 +184,32 @@ migration tool and hand-written mapping. SQLModel adds a layer over SQLAlchemy w
 need in this project. For encryption, PostgreSQL's `pgcrypto` would place the key inside
 database queries. Encrypting in the application keeps the key out of the database
 entirely.
+
+## Reader account linking
+
+Each reader account is linked through the authorization code flow with PKCE, offline
+access, and forced consent, so Google always returns a refresh token. The state is a
+random value stored only as a hash. It expires after 10 minutes and is deleted before the
+code exchange, so a callback can never be replayed. The callback accepts the grant only
+with exactly the five required scopes and a refresh token. It maps one older Classroom
+scope name that Classroom Manager reported. The first real link confirms whether that
+alias is needed.
+
+The Google account ID is read from the ID token returned by the token endpoint. OpenID
+Connect allows the direct TLS connection to Google to stand in for a signature check in
+this case. The issuer, audience, and expiry are still checked. This avoids adding
+`google-auth` before user sign-in in milestone 2.5 needs it.
+
+A rejected grant is revoked at Google only when that Google account is not already
+linked. Google's revocation ends the whole grant for the account and client. Revoking a
+second attempt by an already linked account would therefore break its working link.
+
+The admin routes answer only loopback clients and need `ADMIN_SETUP_KEY`, a temporary key
+of at least 32 characters. Milestone 2.5 replaces it with administrator sign-in. Uvicorn
+runs with `--no-access-log` while linking, because the access log would record the
+one-time code in the callback URL.
+
+The alternatives were the `google-auth-oauthlib` flow helpers, and a loopback desktop
+flow like Classroom Manager's. The helpers add dependencies for a short, fully tested
+exchange already handled with `httpx`. A desktop flow would not carry over to the hosted
+server.

@@ -16,6 +16,8 @@ This folder holds the FastAPI backend and the phase one feasibility tools. Every
 | [app/models.py](app/models.py) | Defines the `reader_account`, `oauth_state`, and `sync_run` tables. |
 | [app/crypto.py](app/crypto.py) | Encrypts OAuth secrets before storage and creates the owner-only key file. |
 | [alembic/](alembic/) | Database migrations. [0001_reader_accounts.py](alembic/versions/0001_reader_accounts.py) creates the three tables. |
+| [app/google_oauth.py](app/google_oauth.py) | Reads the Web client file, builds the consent URL with PKCE, checks scopes and identity, and calls Google's token and revoke endpoints. |
+| [app/reader_accounts.py](app/reader_accounts.py) | Links each reader account once, stores its encrypted refresh token, refreshes access tokens, and serves the local admin routes. |
 | [tests/](tests/) | Synthetic tests for every module above. [tests/fixtures/demo-notice.pdf](tests/fixtures/demo-notice.pdf) is a one-page synthetic PDF. |
 
 ## Run the API Suite
@@ -46,6 +48,41 @@ Create the token encryption key once. The command writes `~/.config/al-safwa/rea
 ```
 
 The application reads the key from `READER_TOKEN_KEY`, or else from the file named by `READER_TOKEN_KEY_FILE`, or else from the default path. It refuses a key file that other users can read. Losing the key means relinking the reader accounts.
+
+## Link the Reader Accounts
+
+The routes below exist only when `ADMIN_SETUP_KEY` is set. They answer only clients on `127.0.0.1`, and every route except the Google callback needs the key as a bearer token. The key is temporary until administrator sign-in replaces it.
+
+| Route | Purpose |
+|---|---|
+| `POST /admin/reader-accounts/{1-4}/link` | Returns a Google consent URL valid for 10 minutes. |
+| `GET /admin/reader-accounts/callback` | Google returns here. Accepts the account only with exactly the required scopes and a refresh token. |
+| `GET /admin/reader-accounts` | Lists number, label, status, and times. Never returns tokens. |
+| `DELETE /admin/reader-accounts/{1-4}` | Revokes the token at Google and removes the account. |
+
+Create the admin key once, readable only by its owner:
+
+```bash
+( umask 077; "$venv_dir/bin/python" -c "import secrets; print(secrets.token_urlsafe(32))" > ~/.config/al-safwa/admin-setup.key )
+```
+
+Start the server from `apps/api`. `--no-access-log` keeps the one-time Google code in the callback URL out of the terminal log.
+
+```bash
+ADMIN_SETUP_KEY="$(cat ~/.config/al-safwa/admin-setup.key)" DATABASE_URL="postgresql+psycopg:///al_safwa_dev" \
+  "$venv_dir/bin/python" -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-access-log
+```
+
+In a second terminal, request a consent URL for account 1, then open it in a browser signed in as that school account. Repeat for accounts 2 to 4.
+
+```bash
+curl -s -X POST -H "Authorization: Bearer $(cat ~/.config/al-safwa/admin-setup.key)" \
+  http://127.0.0.1:8000/admin/reader-accounts/1/link
+curl -s -H "Authorization: Bearer $(cat ~/.config/al-safwa/admin-setup.key)" \
+  http://127.0.0.1:8000/admin/reader-accounts
+```
+
+If an account is rejected for its permissions, approve every requested permission on the consent screen. If Google returns no refresh token, remove the app's access in that Google account's security settings and link again. A Google account already linked under another number is refused. Its existing grant is left untouched.
 
 ## Google Classroom Read Probe
 

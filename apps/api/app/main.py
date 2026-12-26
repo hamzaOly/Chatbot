@@ -1,4 +1,4 @@
-"""FastAPI entry point for the Classroom probe and local homework answers."""
+"""FastAPI entry point for the Classroom probe, reader account linking, and homework answers."""
 
 import os
 from dataclasses import dataclass
@@ -10,6 +10,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from .classroom import ClassroomPost, ClassroomReadError, ClassroomReader
 from .homework import HomeworkAnswer, HomeworkAnswers
+from .reader_accounts import ReaderLinking, reader_account_router, reader_linking_from_environment
 
 
 @dataclass(frozen=True)
@@ -23,9 +24,13 @@ def create_app(
     *,
     probe_key: str | None = None,
     homework: HomeworkAnswers | None = None,
+    reader_linking: ReaderLinking | None = None,
 ) -> FastAPI:
     app = FastAPI(title="Al Safwa School Assistant")
     bearer = HTTPBearer(auto_error=False)
+
+    if reader_linking is not None:
+        app.include_router(reader_account_router(reader_linking))
 
     if reader is not None and probe_key:
 
@@ -83,9 +88,10 @@ def app_from_environment() -> FastAPI:
     course_id = os.getenv("CLASSROOM_COURSE_ID")
     access_token = os.getenv("CLASSROOM_ACCESS_TOKEN")
     probe_key = os.getenv("CLASSROOM_PROBE_KEY")
-    if not (course_id and access_token and probe_key):
-        return create_app()
-    return create_app(ClassroomReader(course_id, access_token), probe_key=probe_key)
+    reader = None
+    if course_id and access_token and probe_key:
+        reader = ClassroomReader(course_id, access_token)
+    return create_app(reader, probe_key=probe_key, reader_linking=reader_linking_from_environment())
 
 
 app = app_from_environment()

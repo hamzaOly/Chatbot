@@ -2,7 +2,7 @@
 
 [Delivery plan](DELIVERY_PLAN.md) · [Google integrations](../architecture/GOOGLE_INTEGRATIONS.md) · [Privacy and access control](../security/PRIVACY_AND_ACCESS_CONTROL.md) · [Verification record](../testing/VERIFICATION.md)
 
-**Status:** Milestones 2.1 and 2.2 are complete. The remaining milestones are planned and not implemented. Each milestone starts only after the owner approves it. Installations, database migrations, and reads of real school accounts need separate approval when they come up.
+**Status:** Milestones 2.1 and 2.2 are complete. The 2.3 linking code is implemented and tested with simulated Google responses; linking the four real accounts is pending. The remaining milestones are planned and not implemented. Each milestone starts only after the owner approves it. Installations, database migrations, and reads of real school accounts need separate approval when they come up.
 
 ## Goal
 
@@ -16,7 +16,7 @@ Reader account linking comes first. Without it there is no automatic sync, and p
 |---|---|---|---|---|
 | 2.1 Google Cloud setup (completed 2026-12-26) | Yes | None | None | None |
 | 2.2 Database foundation (completed 2026-12-26) | Approve | PostgreSQL, Python packages | First migration | None |
-| 2.3 Reader account linking | Link four accounts | None | Possibly one | Tokens only |
+| 2.3 Reader account linking (code complete; live linking pending) | Link four accounts | None | None | Tokens only |
 | 2.4 First live measurement | Approve the run | None | None | Counts only |
 | 2.5 Google sign-in and sessions | Second Cloud project | `google-auth` | One | None |
 | 2.6 Web client and APK | Android device, signing key | Node.js, React, Capacitor | None | None |
@@ -74,6 +74,8 @@ When a refresh returns `invalid_grant`, the account becomes `reconnect_required`
 **Simulated tests:** a missing, reused, or expired state is rejected. Missing, extra, or write scopes are rejected. A missing refresh token is rejected. Linking the same Google account twice is rejected. `invalid_grant` marks only that account. No response or log line contains a token.
 
 **Owner live check:** link each of the four accounts once and confirm the unverified warning appears and the status reads `linked`. Eight days later, confirm a refresh still succeeds. That proves the Production status removed the 7-day limit.
+
+**Result so far:** on 2026-12-26 the routes, the linking logic, and refresh handling were implemented in `app/google_oauth.py` and `app/reader_accounts.py`. No new migration was needed. 26 new tests pass, 75 in total. The live linking of the four accounts has not run yet.
 
 ## 2.4 First Live Measurement
 

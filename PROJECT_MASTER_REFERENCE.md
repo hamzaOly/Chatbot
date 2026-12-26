@@ -9,7 +9,7 @@ The assistant helps parents, students, and staff find published lessons, homewor
 | Discovery, requirements, and initial architecture | Approved. |
 | Technology | React, Capacitor, FastAPI, and PostgreSQL. Google sign-in only. |
 | Documentation | Records the approved scope, choices, and implementation plan. |
-| First implementation | The [API folder](apps/api/README.md) has a Classroom reader, a multi-account probe, a course inventory export, a Drive text probe, and a homework answer endpoint with a local demo. All 32 tests use synthetic data or simulated Google responses. Live school access, the full application, and the APK remain planned. |
+| First implementation | The [API folder](apps/api/README.md) has a Classroom reader, a multi-account probe, a course inventory export, a Drive text probe, and a homework answer endpoint with a local demo. All 33 tests use synthetic data or simulated Google responses. Live school access, the full application, and the APK remain planned. |
 | Hosting and language model | Open until privacy, quality, and cost are evaluated. |
 
 The MVP covers all school Classroom courses through four authorized accounts. A small group will pilot it. Timing is flexible. The initial load estimate is 200 users in the first hour after school. Prefer free or lower-cost options that meet the requirements. Present any paid option and its price before approval.

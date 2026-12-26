@@ -146,6 +146,40 @@ class HomeworkAnswerTests(unittest.TestCase):
                     "section-a", at_cutoff.replace(day=day.day - 1), at_cutoff.replace(day=day.day)
                 )
 
+    def test_friday_morning_shows_final_thursday_summary(self):
+        wednesday_cutoff = datetime(2026, 12, 23, 18, tzinfo=AMMAN)
+        friday_start = datetime(2026, 12, 25, tzinfo=AMMAN)
+        self.read_assignments.return_value = [
+            HomeworkAssignment("section-a", title, "/source", instant)
+            for title, instant in [
+                ("Wednesday afternoon", wednesday_cutoff.replace(hour=17)),
+                ("Thursday noon", datetime(2026, 12, 24, 12, tzinfo=AMMAN)),
+                ("Thursday evening", datetime(2026, 12, 24, 19, tzinfo=AMMAN)),
+                ("Friday night", friday_start.replace(minute=30)),
+            ]
+        ]
+        thursday = [("Thursday noon", "2026-12-24"), ("Thursday evening", "2026-12-24")]
+        for instant, label, window, expected in [
+            (friday_start.replace(hour=8), "2026-12-24", (wednesday_cutoff, friday_start), thursday),
+            (
+                friday_start.replace(hour=8, minute=59, second=59), "2026-12-24",
+                (wednesday_cutoff, friday_start), thursday,
+            ),
+            (
+                friday_start.replace(hour=9), "2026-12-25",
+                (friday_start, friday_start.replace(day=26)), [("Friday night", "2026-12-25")],
+            ),
+        ]:
+            with self.subTest(instant=instant):
+                self.clock.return_value = instant
+                answer = self.client.get(PATH, headers=HEADERS).json()
+                self.assertEqual(answer["summary_date"], label)
+                self.assertEqual(
+                    [(item["title"], item["published_on"]) for item in answer["assignments"]],
+                    expected,
+                )
+                self.read_assignments.assert_called_with("section-a", *window)
+
     def test_unknown_publication_timezone_withholds_partial_answer(self):
         self.read_assignments.return_value = [
             ASSIGNMENT,

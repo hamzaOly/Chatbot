@@ -83,3 +83,14 @@ after an ordinary school day. The API preserves the original Amman publication d
 This step models ordinary Sunday through Wednesday cutoffs against a synthetic read.
 Persistent sync snapshots, holiday calendars, the Thursday weekly summary and live
 publication timestamp verification remain separate delivery work.
+
+## Friday morning Thursday summary
+
+The 09:00 rollover now applies after every school day from Sunday through Thursday.
+The 18:00 cutoff still applies only from Sunday through Wednesday. Thursday's summary
+therefore includes posts until midnight and stays displayed on Friday until 09:00, as
+the summary rules require. Saturday and Sunday mornings are unchanged because the
+preceding day is not a school day.
+
+The alternative was a special case for Friday morning. Separating school days from
+cutoff days states both rules directly and keeps one rollover check.

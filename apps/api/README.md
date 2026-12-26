@@ -72,9 +72,9 @@ Live Drive authorization, shared drive folders, and scanned PDFs remain unverifi
 
 `GET /children/{child_id}/homework` is available when a local caller builds the app with `create_app(homework=...)` and supplies a `HomeworkAnswers` instance with synthetic data. The bearer token identifies a synthetic parent. The server resolves the selected child's section from that parent's configured grants before reading assignments. The default server leaves this route disabled.
 
-The response contains a status (`found`, `empty`, or `unverified`), a message, and an assignment list. The response labels the summary with `summary_date`. Each item includes its title, source link, and original school-local publication date (`published_on`). The synthetic source receives a section and a publication interval, with an inclusive start and exclusive end. On ordinary Sunday through Wednesday school days, publication at or after 18:00 belongs to the next summary. The displayed summary changes at 09:00 the following morning in `Asia/Amman`. Future posts remain hidden.
+The response contains a status (`found`, `empty`, or `unverified`), a message, and an assignment list. The response labels the summary with `summary_date`. Each item includes its title, source link, and original school-local publication date (`published_on`). The synthetic source receives a section and a publication interval, with an inclusive start and exclusive end. On ordinary Sunday through Wednesday school days, publication at or after 18:00 belongs to the next summary. The displayed summary changes at 09:00 the following morning in `Asia/Amman`. Thursday's summary accepts posts until midnight and stays displayed on Friday until 09:00. Future posts remain hidden.
 
-Not implemented yet: showing the final Thursday summary on Friday before 09:00, the weekly summary, holiday handling, and posts published on Friday or Saturday. [tests/test_homework.py](tests/test_homework.py) exercises the endpoint with synthetic grants, assignments, and read failures.
+Not implemented yet: the weekly summary, holiday handling, and posts published on Friday or Saturday. [tests/test_homework.py](tests/test_homework.py) exercises the endpoint with synthetic grants, assignments, and read failures.
 
 ### Open the synthetic homework demo
 

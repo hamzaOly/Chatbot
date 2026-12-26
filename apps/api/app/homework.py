@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo
 
 AMMAN = ZoneInfo("Asia/Amman")
 ORDINARY_DAYS = {6, 0, 1, 2}  # Sunday through Wednesday
+SCHOOL_DAYS = ORDINARY_DAYS | {3}  # Sunday through Thursday
 ONE_DAY = timedelta(days=1)
 
 
@@ -46,7 +47,7 @@ def school_now() -> datetime:
 def summary_window(now: datetime) -> tuple[date, datetime, datetime]:
     """Return the summary label and its half-open publication interval in Amman."""
     day = now.date()
-    if now.time() < time(9) and (day - ONE_DAY).weekday() in ORDINARY_DAYS:
+    if now.time() < time(9) and (day - ONE_DAY).weekday() in SCHOOL_DAYS:
         day -= ONE_DAY
     previous = day - ONE_DAY
     start = datetime.combine(day, time.min, AMMAN)

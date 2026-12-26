@@ -73,12 +73,13 @@ class ReaderLinking:
     client: OAuthClient
     cipher: TokenCipher
     sessions: sessionmaker[Session]
-    admin_key: str = field(repr=False)
+    # Needed only while administrator sign-in is off. With sign-in on, the role decides.
+    admin_key: str | None = field(default=None, repr=False)
     transport: httpx.BaseTransport | None = None
     clock: Callable[[], datetime] = _utc_now
 
     def __post_init__(self) -> None:
-        if len(self.admin_key) < MIN_ADMIN_KEY_LENGTH:
+        if self.admin_key is not None and len(self.admin_key) < MIN_ADMIN_KEY_LENGTH:
             raise ValueError(f"ADMIN_SETUP_KEY must be at least {MIN_ADMIN_KEY_LENGTH} characters.")
 
     def start(self, number: int) -> str:
@@ -235,7 +236,13 @@ def _page(message: str, status_code: int) -> HTMLResponse:
     )
 
 
-def reader_account_router(linking: ReaderLinking) -> APIRouter:
+def reader_account_router(
+    linking: ReaderLinking, admin: Callable[..., object] | None = None
+) -> APIRouter:
+    """Serve the linking routes. `admin` is the administrator role check when sign-in is on.
+
+    Without it, the routes fall back to ADMIN_SETUP_KEY and answer only loopback clients.
+    """
     router = APIRouter(prefix="/admin/reader-accounts", include_in_schema=False)
     bearer = HTTPBearer(auto_error=False)
 
@@ -243,18 +250,21 @@ def reader_account_router(linking: ReaderLinking) -> APIRouter:
         if request.client is None or request.client.host not in LOOPBACK_HOSTS:
             raise HTTPException(status_code=404)
 
-    def admin_only(
+    def setup_key_only(
         request: Request,
         access: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
     ) -> None:
         local_only(request)
-        if access is None or not secrets.compare_digest(
-            access.credentials.encode("utf-8"), linking.admin_key.encode("utf-8")
+        key = linking.admin_key
+        if key is None or access is None or not secrets.compare_digest(
+            access.credentials.encode("utf-8"), key.encode("utf-8")
         ):
             raise HTTPException(
                 status_code=401, detail="Admin authorization required.",
                 headers={"WWW-Authenticate": "Bearer"},
             )
+
+    admin_only = admin or setup_key_only
 
     @router.post("/{number}/link", dependencies=[Depends(admin_only)])
     def start_link(number: AccountNumber, response: Response) -> LinkStart:
@@ -288,9 +298,9 @@ def reader_account_router(linking: ReaderLinking) -> APIRouter:
 
 
 def reader_linking_from_environment() -> ReaderLinking | None:
-    """Enable linking only when ADMIN_SETUP_KEY is set. Other settings must then be valid."""
-    admin_key = os.getenv("ADMIN_SETUP_KEY")
-    if not admin_key:
+    """Enable linking when ADMIN_SETUP_KEY or sign-in is configured. Other settings must then be valid."""
+    admin_key = os.getenv("ADMIN_SETUP_KEY") or None
+    if admin_key is None and not os.getenv("SIGNIN_CLIENT_ID", "").strip():
         return None
     return ReaderLinking(
         client=load_oauth_client(),

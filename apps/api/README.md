@@ -13,12 +13,15 @@ This folder holds the FastAPI backend and the phase one feasibility tools. Every
 | [app/homework_demo.py](app/homework_demo.py) | Opt-in local app with three synthetic homework scenarios. |
 | [app/homework_demo.html](app/homework_demo.html) | Demo page that fetches and displays the homework answer. |
 | [app/db.py](app/db.py) | Creates the database engine from `DATABASE_URL` and hides bound values from logs. |
-| [app/models.py](app/models.py) | Defines the `reader_account`, `oauth_state`, and `sync_run` tables. |
+| [app/models.py](app/models.py) | Defines the reader, sync, user, session, nonce, and audit tables. |
 | [app/crypto.py](app/crypto.py) | Encrypts OAuth secrets before storage and creates the owner-only key file. |
-| [alembic/](alembic/) | Database migrations. [0001_reader_accounts.py](alembic/versions/0001_reader_accounts.py) creates the three tables. |
+| [alembic/](alembic/) | Database migrations. [0001_reader_accounts.py](alembic/versions/0001_reader_accounts.py) creates the reader, OAuth state, and sync tables. [0002_sign_in_and_sessions.py](alembic/versions/0002_sign_in_and_sessions.py) creates the user, session, sign-in nonce, and audit tables. |
 | [app/google_oauth.py](app/google_oauth.py) | Reads the Web client file, builds the consent URL with PKCE, checks scopes and identity, and calls Google's token and revoke endpoints. |
 | [app/reader_accounts.py](app/reader_accounts.py) | Links each reader account once, stores its encrypted refresh token, refreshes access tokens, and serves the local admin routes. |
 | [app/sync_measure.py](app/sync_measure.py) | Measures one read-only pass over every active course of the linked accounts and stores counts only in `sync_run`. |
+| [app/auth.py](app/auth.py) | Verifies Google sign-in, issues and checks the assistant's sessions, and serves the sign-in and session administration routes. |
+| [app/users.py](app/users.py) | Local command that lists signed-in users with masked emails and makes one the administrator. |
+| [app/signin_demo.html](app/signin_demo.html) | Opt-in local page for checking Google sign-in and session extensions. |
 | [tests/](tests/) | Synthetic tests for every module above. [tests/fixtures/demo-notice.pdf](tests/fixtures/demo-notice.pdf) is a one-page synthetic PDF. |
 
 ## Run the API Suite
@@ -50,9 +53,43 @@ Create the token encryption key once. The command writes `~/.config/al-safwa/rea
 
 The application reads the key from `READER_TOKEN_KEY`, or else from the file named by `READER_TOKEN_KEY_FILE`, or else from the default path. It refuses a key file that other users can read. Losing the key means relinking the reader accounts.
 
+## Google Sign-in and Sessions
+
+Sign-in is on when `SIGNIN_CLIENT_ID` holds the Web client ID of the sign-in project. It needs `DATABASE_URL` and the token key, like linking. Apply the migrations first with `alembic upgrade head`.
+
+| Route | Access | Purpose |
+|---|---|---|
+| `POST /auth/nonce` | Anyone | One-time value for the next Google sign-in, valid for 10 minutes. |
+| `POST /auth/google` | Valid Google ID token | Signs in. `client` is `web` for a cookie or `android` for a token in the response. |
+| `POST /auth/sign-out` | Signed in | Ends the current session. |
+| `GET /me` | Signed in | Role, name, and session expiry. |
+| `GET /admin/sessions` | Administrator | Active sessions with masked emails. |
+| `POST /admin/sessions/extend` | Administrator | `{"user_id": 3, "days": 30}` or `{"until": "2027-06-30"}` for all parents. Never past one year from the Google sign-in. |
+| `POST /admin/users/{id}/revoke-sessions` | Administrator | Ends all of a user's sessions. |
+| `POST /admin/users/{id}/disable` | Administrator | Disables the user and ends their sessions. |
+
+Parent sessions last 120 days and administrator and staff sessions 12 hours. A web request that changes state with the session cookie must come from an origin in `SIGNIN_ORIGINS`, which defaults to `http://localhost:8000`.
+
+Check sign-in locally with the opt-in page. Open it at `http://localhost:8000/signin-demo`, not `127.0.0.1`, because Google accepts only the origins listed in the client.
+
+```bash
+SIGNIN_CLIENT_ID="$(cat ~/.config/al-safwa/signin-client-id)" SIGNIN_DEMO=1 \
+  DATABASE_URL="postgresql+psycopg:///al_safwa_dev" \
+  "$venv_dir/bin/python" -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-access-log
+```
+
+After the first sign-in, make that account the administrator from a second terminal, then sign in again:
+
+```bash
+DATABASE_URL="postgresql+psycopg:///al_safwa_dev" "$venv_dir/bin/python" -m app.users list
+DATABASE_URL="postgresql+psycopg:///al_safwa_dev" "$venv_dir/bin/python" -m app.users promote 1
+```
+
+[tests/test_auth.py](tests/test_auth.py) signs fake ID tokens with a test key and verifies them with the real `google-auth` code.
+
 ## Link the Reader Accounts
 
-The routes below exist only when `ADMIN_SETUP_KEY` is set. They answer only clients on `127.0.0.1`, and every route except the Google callback needs the key as a bearer token. The key is temporary until administrator sign-in replaces it.
+The routes below exist when `ADMIN_SETUP_KEY` or `SIGNIN_CLIENT_ID` is set. With sign-in on, every route except the Google callback needs an administrator session. Without sign-in, they answer only clients on `127.0.0.1` and need `ADMIN_SETUP_KEY` as a bearer token. The Google callback always answers only `127.0.0.1`.
 
 | Route | Purpose |
 |---|---|

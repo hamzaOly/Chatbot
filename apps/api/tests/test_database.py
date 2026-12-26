@@ -9,11 +9,21 @@ from sqlalchemy.exc import IntegrityError
 
 from app.crypto import TokenCipher
 from app.db import Base
-from app.models import OAuthState, ReaderAccount, SyncRun
+from app.models import AppUser, AuditEvent, OAuthState, ReaderAccount, SyncRun, UserSession
 from db_support import TABLES, MigratedDatabaseCase
 
 
 TOKEN = "fake-refresh-token"
+
+
+def user(user_id=1, subject="fake-user-1", role="parent", status="active"):
+    return AppUser(id=user_id, google_subject=subject, role=role, status=status, encrypted_email=b"fake")
+
+
+def user_session(token_hash="b" * 64, user_id=1, client="web"):
+    now = datetime.now(UTC)
+    return UserSession(token_hash=token_hash, user_id=user_id, client=client, signed_in_at=now,
+                       expires_at=now + timedelta(days=120))
 
 
 def reader(number=1, subject="fake-subject-1", status="linked", token=b"fake-ciphertext"):
@@ -58,6 +68,12 @@ class DatabaseTests(MigratedDatabaseCase):
                            encrypted_code_verifier=b"fake", expires_at=expires)
             ],
             "unknown sync status": [SyncRun(status="done")],
+            "unknown user role": [user(role="owner")],
+            "unknown user status": [user(status="locked")],
+            "duplicate signed-in Google account": [user(), user(user_id=2)],
+            "unknown session client": [user(), user_session(client="ios")],
+            "session for a missing user": [user_session(user_id=999)],
+            "duplicate session token": [user(), user_session(), user_session()],
         }
         for name, rows in cases.items():
             with self.subTest(name):
@@ -69,6 +85,18 @@ class DatabaseTests(MigratedDatabaseCase):
                 finally:
                     session.rollback()
                     session.close()
+
+    def test_deleting_a_user_removes_sessions_and_keeps_the_audit_trail(self):
+        with self.sessions.begin() as session:
+            session.add_all([user(), user_session()])
+            session.flush()
+            session.add(AuditEvent(actor_user_id=1, target_user_id=1, action="revoke_sessions"))
+        with self.sessions.begin() as session:
+            session.delete(session.get(AppUser, 1))
+        with self.engine.connect() as connection:
+            self.assertEqual(connection.execute(text("SELECT count(*) FROM user_session")).scalar_one(), 0)
+            event = connection.execute(text("SELECT actor_user_id, target_user_id, details FROM audit_event")).one()
+        self.assertEqual(tuple(event), (None, None, {}))
 
     def test_sync_run_defaults(self):
         with self.sessions.begin() as session:

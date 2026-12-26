@@ -228,12 +228,13 @@ State-changing routes accept a web request only from the assistant's own origin.
 Using a local sign-in page that is served only when switched on, like the homework demo:
 
 1. Sign in with a personal Google account and see the role and name from `GET /me`.
-2. Promote that account to administrator, extend its own session, and see the new expiry stop at the cap.
-3. Sign out and confirm the next request is refused.
+2. Promote that account to administrator and sign in again.
+3. In a private window, sign in with a second Google account as a parent. As the administrator, extend that parent's session by 365 days and see the new expiry stop at the cap. Administrator sessions are not extendable.
+4. Sign out and confirm the next request is refused.
 
 **Done when:** P2-08 passes, and the live check succeeds with a real Google account.
 
-**Result so far:** on 2026-12-26 the owner created `al-safwa-signin`, published it to Production with only the three basic scopes, and created the Web client. The client ID is stored outside the repository. The Audience page shows a 100-user counter, but its text says the cap applies only to unapproved sensitive or restricted scopes; U-14 confirms this after real sign-ins. The public privacy policy now describes parent and staff sign-in. The code, the installs, and migration `0002` have not started.
+**Result so far:** on 2026-12-26 the owner created `al-safwa-signin`, published it to Production with only the three basic scopes, and created the Web client. The client ID is stored outside the repository. The Audience page shows a 100-user counter, but its text says the cap applies only to unapproved sensitive or restricted scopes; U-14 confirms this after real sign-ins. The public privacy policy now describes parent and staff sign-in. `google-auth` 2.63.7 and `requests` 2.34.2 are installed. The code is implemented in `app/auth.py`, `app/users.py`, `app/signin_demo.html`, and migration `0002`, tested only on the test database: 21 new tests pass, 108 in total. Migration `0002` is not applied to `al_safwa_dev`, and the live check has not run.
 
 ## 2.6 Web Client and APK
 

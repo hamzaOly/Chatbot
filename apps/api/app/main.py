@@ -1,6 +1,7 @@
-"""FastAPI entry point for the Classroom probe, reader account linking, and homework answers."""
+"""FastAPI entry point for sign-in, reader account linking, the Classroom probe, and homework answers."""
 
 import os
+from collections.abc import Mapping
 from dataclasses import dataclass
 from secrets import compare_digest
 from typing import Annotated
@@ -8,6 +9,7 @@ from typing import Annotated
 from fastapi import Depends, FastAPI, HTTPException, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
+from .auth import Auth, SignedInUser, auth_from_environment, auth_router
 from .classroom import ClassroomPost, ClassroomReadError, ClassroomReader
 from .homework import HomeworkAnswer, HomeworkAnswers
 from .reader_accounts import ReaderLinking, reader_account_router, reader_linking_from_environment
@@ -25,12 +27,17 @@ def create_app(
     probe_key: str | None = None,
     homework: HomeworkAnswers | None = None,
     reader_linking: ReaderLinking | None = None,
+    auth: Auth | None = None,
 ) -> FastAPI:
     app = FastAPI(title="Al Safwa School Assistant")
     bearer = HTTPBearer(auto_error=False)
 
+    if auth is not None:
+        app.include_router(auth_router(auth))
+
     if reader_linking is not None:
-        app.include_router(reader_account_router(reader_linking))
+        admin = auth.require_admin if auth is not None else None
+        app.include_router(reader_account_router(reader_linking, admin))
 
     if reader is not None and probe_key:
 
@@ -55,8 +62,33 @@ def create_app(
             response.headers["Cache-Control"] = "no-store"
             return ClassroomPosts(course_id=reader.course_id, posts=posts)
 
-    if homework is not None:
+    def answer_for_child(children: Mapping[str, str], child_id: str, response: Response) -> HomeworkAnswer:
+        assert homework is not None
+        section_id = children.get(child_id)
+        if section_id is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Child not found.",
+                headers={"Cache-Control": "no-store"},
+            )
+        response.headers["Cache-Control"] = "no-store"
+        return homework.answer_for(section_id)
 
+    if homework is not None and auth is not None:
+
+        # With sign-in on, the parent comes from the session. Grants are read on every request.
+        @app.get("/children/{child_id}/homework")
+        def signed_in_child_homework(
+            child_id: str,
+            response: Response,
+            user: Annotated[SignedInUser, Depends(auth.current_user)],
+        ) -> HomeworkAnswer:
+            children = homework.parent_grants.get(str(user.user_id), {})
+            return answer_for_child(children, child_id, response)
+
+    elif homework is not None:
+
+        # Without sign-in, only the synthetic demo runs, with a bearer value per parent.
         @app.get("/children/{child_id}/homework")
         def child_homework(
             child_id: str,
@@ -70,16 +102,7 @@ def create_app(
                     detail="Homework authorization required.",
                     headers={"WWW-Authenticate": "Bearer", "Cache-Control": "no-store"},
                 )
-            section_id = children.get(child_id)
-            if section_id is None:
-                raise HTTPException(
-                    status_code=404,
-                    detail="Child not found.",
-                    headers={"Cache-Control": "no-store"},
-                )
-
-            response.headers["Cache-Control"] = "no-store"
-            return homework.answer_for(section_id)
+            return answer_for_child(children, child_id, response)
 
     return app
 
@@ -91,7 +114,10 @@ def app_from_environment() -> FastAPI:
     reader = None
     if course_id and access_token and probe_key:
         reader = ClassroomReader(course_id, access_token)
-    return create_app(reader, probe_key=probe_key, reader_linking=reader_linking_from_environment())
+    return create_app(
+        reader, probe_key=probe_key, reader_linking=reader_linking_from_environment(),
+        auth=auth_from_environment(),
+    )
 
 
 app = app_from_environment()

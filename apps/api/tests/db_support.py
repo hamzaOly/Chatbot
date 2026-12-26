@@ -15,7 +15,9 @@ from app.db import make_engine, make_session_factory
 
 TEST_URL = os.getenv("TEST_DATABASE_URL", "postgresql+psycopg:///al_safwa_test")
 API_DIR = Path(__file__).resolve().parents[1]
-TABLES = {"reader_account", "oauth_state", "sync_run"}
+TABLES = {
+    "reader_account", "oauth_state", "sync_run", "app_user", "user_session", "sign_in_nonce", "audit_event",
+}
 
 
 def alembic_config() -> Config:

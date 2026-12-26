@@ -267,3 +267,26 @@ Two alternatives were rejected. A sliding session that restarts with every use w
 a lost phone signed in for as long as someone opens it. Letting parents extend their own
 sessions without Google would have the same effect. The cap bounds the damage of a lost or
 shared device, and the administrator keeps the decision.
+
+## Google sign-in verification and session handling
+
+The server verifies Google ID tokens with Google's `google-auth` library, which fetches
+Google's published keys and checks the signature, audience, and expiry. The server also
+checks the issuer, a verified email, and a one-time nonce that it issued and stores only as
+a hash. The nonce stops a captured ID token from being replayed. Writing the signature
+check with a general JWT library was rejected, because key rotation and certificate
+handling are easy to get wrong.
+
+Session tokens are random and stored only as SHA-256 hashes. Emails and names are
+encrypted with the reader token key, because users are found by Google account ID. The
+web cookie lives until the one-year cap rather than the current expiry, so an
+administrator extension needs no new cookie. The server checks the real expiry on every
+request. A web request that changes state with the cookie must carry the assistant's
+origin, which blocks cross-site requests in addition to SameSite=Lax.
+
+Administrator and staff sessions last 12 hours, and only parent sessions can be extended.
+Staff session length is still open and uses the administrator's length until decided. A
+new administrator is made by a local command on the server, so no route can grant the
+role. When sign-in is on, the reader account routes need the administrator role instead
+of `ADMIN_SETUP_KEY`.
+

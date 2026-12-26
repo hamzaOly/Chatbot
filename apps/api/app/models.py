@@ -1,10 +1,11 @@
-"""Tables for linked reader accounts, pending OAuth sign-ins, and sync measurements."""
+"""Tables for reader accounts, sync measurements, users, sessions, and the audit trail."""
 
 from datetime import datetime
 from typing import Any
 
 from sqlalchemy import (
-    CheckConstraint, DateTime, Integer, LargeBinary, SmallInteger, String, Text, func, text,
+    CheckConstraint, DateTime, ForeignKey, Integer, LargeBinary, SmallInteger, String, Text, func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
@@ -73,3 +74,78 @@ class SyncRun(Base):
 
     def __repr__(self) -> str:
         return f"SyncRun(id={self.id!r}, status={self.status!r})"
+
+
+class AppUser(Base):
+    """A parent, staff member, or administrator who signs in with Google."""
+
+    __tablename__ = "app_user"
+    __table_args__ = (
+        CheckConstraint("role IN ('parent', 'staff', 'admin')", name="role_values"),
+        CheckConstraint("status IN ('active', 'disabled')", name="status_values"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    google_subject: Mapped[str] = mapped_column(String(255), unique=True)
+    role: Mapped[str] = mapped_column(String(16), server_default=text("'parent'"))
+    status: Mapped[str] = mapped_column(String(16), server_default=text("'active'"))
+    # Users are found by Google account ID, never by email, so both values stay encrypted.
+    encrypted_email: Mapped[bytes] = mapped_column(LargeBinary)
+    encrypted_name: Mapped[bytes | None] = mapped_column(LargeBinary)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    last_sign_in_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    def __repr__(self) -> str:
+        return f"AppUser(id={self.id!r}, role={self.role!r}, status={self.status!r})"
+
+
+class UserSession(Base):
+    """The assistant's own session, issued after a verified Google sign-in."""
+
+    __tablename__ = "user_session"
+    __table_args__ = (
+        CheckConstraint("client IN ('web', 'android')", name="client_values"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    # SHA-256 of the session token. The token itself is never stored.
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("app_user.id", ondelete="CASCADE"), index=True)
+    client: Mapped[str] = mapped_column(String(16))
+    # The Google sign-in that created the session. Extensions never pass one year from it.
+    signed_in_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    def __repr__(self) -> str:
+        return f"UserSession(id={self.id!r}, user_id={self.user_id!r}, expires_at={self.expires_at!r})"
+
+
+class SignInNonce(Base):
+    """A one-time value that binds a Google ID token to one sign-in attempt."""
+
+    __tablename__ = "sign_in_nonce"
+
+    nonce_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+    def __repr__(self) -> str:
+        return f"SignInNonce(expires_at={self.expires_at!r})"
+
+
+class AuditEvent(Base):
+    """An administrative action. It records IDs and counts, never names or emails."""
+
+    __tablename__ = "audit_event"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    # Empty when the action came from a local command rather than a signed-in administrator.
+    actor_user_id: Mapped[int | None] = mapped_column(ForeignKey("app_user.id", ondelete="SET NULL"))
+    target_user_id: Mapped[int | None] = mapped_column(ForeignKey("app_user.id", ondelete="SET NULL"))
+    action: Mapped[str] = mapped_column(String(32))
+    details: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    def __repr__(self) -> str:
+        return f"AuditEvent(id={self.id!r}, action={self.action!r})"

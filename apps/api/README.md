@@ -12,6 +12,10 @@ This folder holds the FastAPI backend and the phase one feasibility tools. Every
 | [app/homework.py](app/homework.py) | Defines the assignment source contract and builds answers for the authorized section. |
 | [app/homework_demo.py](app/homework_demo.py) | Opt-in local app with three synthetic homework scenarios. |
 | [app/homework_demo.html](app/homework_demo.html) | Demo page that fetches and displays the homework answer. |
+| [app/db.py](app/db.py) | Creates the database engine from `DATABASE_URL` and hides bound values from logs. |
+| [app/models.py](app/models.py) | Defines the `reader_account`, `oauth_state`, and `sync_run` tables. |
+| [app/crypto.py](app/crypto.py) | Encrypts OAuth secrets before storage and creates the owner-only key file. |
+| [alembic/](alembic/) | Database migrations. [0001_reader_accounts.py](alembic/versions/0001_reader_accounts.py) creates the three tables. |
 | [tests/](tests/) | Synthetic tests for every module above. [tests/fixtures/demo-notice.pdf](tests/fixtures/demo-notice.pdf) is a one-page synthetic PDF. |
 
 ## Run the API Suite
@@ -23,7 +27,25 @@ venv_dir="$(realpath ../../.venv)"
 "$venv_dir/bin/python" -B -m unittest discover -s tests -v
 ```
 
-The Drive PDF test needs the Poppler `pdftotext` executable on the system path.
+The Drive PDF test needs the Poppler `pdftotext` executable on the system path. The database tests need the local `al_safwa_test` database. They are skipped when it is unavailable, and they refuse any database whose name does not end in `_test`.
+
+## Local Database
+
+PostgreSQL runs on the same machine and accepts connections only from `localhost`. The databases `al_safwa_dev` and `al_safwa_test` belong to the local user, who connects through the system account without a password.
+
+Apply migrations from `apps/api`:
+
+```bash
+DATABASE_URL="postgresql+psycopg:///al_safwa_dev" "$venv_dir/bin/python" -m alembic upgrade head
+```
+
+Create the token encryption key once. The command writes `~/.config/al-safwa/reader-token.key` with owner-only permissions, never prints the key, and never replaces an existing key file:
+
+```bash
+"$venv_dir/bin/python" -m app.crypto generate-key
+```
+
+The application reads the key from `READER_TOKEN_KEY`, or else from the file named by `READER_TOKEN_KEY_FILE`, or else from the default path. It refuses a key file that other users can read. Losing the key means relinking the reader accounts.
 
 ## Google Classroom Read Probe
 

@@ -2,7 +2,7 @@
 
 [Delivery plan](DELIVERY_PLAN.md) · [Google integrations](../architecture/GOOGLE_INTEGRATIONS.md) · [Privacy and access control](../security/PRIVACY_AND_ACCESS_CONTROL.md) · [Verification record](../testing/VERIFICATION.md)
 
-**Status:** Milestone 2.1 is complete. The remaining milestones are planned and not implemented. Each milestone starts only after the owner approves it. Installations, database migrations, and reads of real school accounts need separate approval when they come up.
+**Status:** Milestones 2.1 and 2.2 are complete. The remaining milestones are planned and not implemented. Each milestone starts only after the owner approves it. Installations, database migrations, and reads of real school accounts need separate approval when they come up.
 
 ## Goal
 
@@ -15,7 +15,7 @@ Reader account linking comes first. Without it there is no automatic sync, and p
 | Milestone | Owner actions | Installs | Migrations | Real school data |
 |---|---|---|---|---|
 | 2.1 Google Cloud setup (completed 2026-12-26) | Yes | None | None | None |
-| 2.2 Database foundation | Approve | PostgreSQL, Python packages | First migration | None |
+| 2.2 Database foundation (completed 2026-12-26) | Approve | PostgreSQL, Python packages | First migration | None |
 | 2.3 Reader account linking | Link four accounts | None | Possibly one | Tokens only |
 | 2.4 First live measurement | Approve the run | None | None | Counts only |
 | 2.5 Google sign-in and sessions | Second Cloud project | `google-auth` | One | None |
@@ -42,19 +42,21 @@ The owner does this from their own Google account. No code is involved.
 
 **Installs needing approval:** PostgreSQL from the Ubuntu packages, and the Python packages SQLAlchemy, Alembic, psycopg, and cryptography. Each will be added to [requirements.txt](../../apps/api/requirements.txt).
 
-**Planned files:** `apps/api/app/db.py` for the connection, `apps/api/alembic/` for migrations, and `apps/api/app/crypto.py` for token encryption.
+**Files:** `apps/api/app/db.py` for the connection, `apps/api/app/models.py` for the tables, `apps/api/alembic/` for migrations, and `apps/api/app/crypto.py` for token encryption.
 
 **First migration (needs approval):**
 
 | Table | Contents |
 |---|---|
 | `reader_account` | Account number 1 to 4, Google subject ID, a label set by the administrator, status (`linked` or `reconnect_required`), encrypted refresh token, granted scopes, linked and last refresh times. |
-| `oauth_state` | One-time sign-in state, a hash of the PKCE verifier, the account number, and a short expiry. |
+| `oauth_state` | A SHA-256 hash of the one-time sign-in state, the encrypted PKCE verifier, the account number, and a short expiry. The verifier is encrypted rather than hashed because Google needs the original value during the code exchange. |
 | `sync_run` | Start and end time, status, and per-account counts. It stores no post text. |
 
 Refresh tokens are encrypted with a key read from the `READER_TOKEN_KEY` environment variable, kept outside the repository. While the database and key share one machine this protects mainly against leaked backups and database dumps. Hosting will move the key to a secret store.
 
 **Tests:** migrations apply and roll back on a local test database, encryption round-trips, and a token never appears in an object's text form or in logs.
+
+**Result:** completed on 2026-12-26. The owner installed PostgreSQL 18.7 and created `al_safwa_dev` and `al_safwa_test`. SQLAlchemy 2.1.10, Alembic 1.20.1, psycopg 3.3.11, and cryptography 49.0.0 are installed. Migration `0001` is applied to `al_safwa_dev`. The key file was created with owner-only permissions. 16 new tests pass, and 49 in total.
 
 ## 2.3 Reader Account Linking
 

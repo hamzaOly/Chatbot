@@ -156,3 +156,31 @@ The alternative was to reuse the Classroom Manager project. That would have publ
 both applications together and ended Classroom Manager's 7-day limit as well. It would
 also have tied the two applications to one consent screen and one project lifecycle.
 Classroom Manager stays unchanged and can be published separately.
+
+## Database access, migrations, and token encryption
+
+SQLAlchemy 2 defines the tables, and Alembic applies versioned migrations. psycopg 3
+connects to PostgreSQL. The migration is written by hand. A test applies it to the test
+database, compares the result with the models, and rolls it back. A shared naming
+convention gives every constraint a fixed name, so models and migrations stay aligned.
+
+The engine is created with `hide_parameters`. SQL logs and database errors then never
+show bound values, including encrypted tokens and Google account IDs. A test confirms
+that the log test fails when this setting is removed.
+
+Refresh tokens and PKCE verifiers are encrypted with Fernet from the `cryptography`
+package before they are stored. The PKCE verifier is encrypted rather than hashed,
+because the server must send the original verifier to Google during the code exchange.
+The phase 2 plan originally said "hash" and was corrected. The OAuth state is stored only
+as a SHA-256 hash because the callback only needs to compare it. The key lives in an
+owner-only file outside the repository. The loader refuses a file that other users can
+read.
+
+Local development connects through the operating system account, so no database password
+exists in any file.
+
+The alternatives were raw SQL with psycopg alone, or SQLModel. Raw SQL needs a separate
+migration tool and hand-written mapping. SQLModel adds a layer over SQLAlchemy without a
+need in this project. For encryption, PostgreSQL's `pgcrypto` would place the key inside
+database queries. Encrypting in the application keeps the key out of the database
+entirely.

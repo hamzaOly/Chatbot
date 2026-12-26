@@ -2,7 +2,7 @@
 
 [Delivery plan](DELIVERY_PLAN.md) · [Google integrations](../architecture/GOOGLE_INTEGRATIONS.md) · [Privacy and access control](../security/PRIVACY_AND_ACCESS_CONTROL.md) · [Verification record](../testing/VERIFICATION.md)
 
-**Status:** Milestones 2.1 to 2.4 are complete. The four reader accounts were linked and the first live measurement ran on 2026-12-26. The eight-day refresh check (P2-06) is due on 2027-01-03. The remaining milestones are planned and not implemented. Each milestone starts only after the owner approves it. Installations, database migrations, and reads of real school accounts need separate approval when they come up.
+**Status:** Milestones 2.1 to 2.5 are complete. The four reader accounts were linked, the first live measurement ran, and Google sign-in passed its live check on 2026-12-26. The eight-day refresh check (P2-06) is due on 2027-01-03. The remaining milestones are planned and not implemented. Each milestone starts only after the owner approves it. Installations, database migrations, and reads of real school accounts need separate approval when they come up.
 
 ## Goal
 
@@ -234,7 +234,7 @@ Using a local sign-in page that is served only when switched on, like the homewo
 
 **Done when:** P2-08 passes, and the live check succeeds with a real Google account.
 
-**Result so far:** on 2026-12-26 the owner created `al-safwa-signin`, published it to Production with only the three basic scopes, and created the Web client. The client ID is stored outside the repository. The Audience page shows a 100-user counter, but its text says the cap applies only to unapproved sensitive or restricted scopes; U-14 confirms this after real sign-ins. The public privacy policy now describes parent and staff sign-in. `google-auth` 2.63.7 and `requests` 2.34.2 are installed. The code is implemented in `app/auth.py`, `app/users.py`, `app/signin_demo.html`, and migration `0002`, tested only on the test database: 21 new tests pass, 108 in total. Migration `0002` is not applied to `al_safwa_dev`, and the live check has not run.
+**Result:** on 2026-12-26 the owner created `al-safwa-signin`, published it to Production with only the three basic scopes, and created the Web client. The client ID is stored outside the repository. The Audience page shows a 100-user counter, but its text says the cap applies only to unapproved sensitive or restricted scopes; U-14 confirms this after real sign-ins. The public privacy policy now describes parent and staff sign-in. `google-auth` 2.63.7 and `requests` 2.34.2 are installed. The code is implemented in `app/auth.py`, `app/users.py`, `app/signin_demo.html`, and migration `0002`, tested only on the test database: 21 new tests pass, 108 in total. Migration `0002` was applied to `al_safwa_dev` the same day. The live check passed with three of the owner's Google accounts (V-23): sign-in, promotion with session revocation, 403 for parents on administrator routes, a 365-day extension stopped at the one-year cap and audited, and sign-out refused on the next request. P2-08 passed. Still open: the cap counter check (U-14) and the Android reply, which is checked in 2.6.
 
 ## 2.6 Web Client and APK
 

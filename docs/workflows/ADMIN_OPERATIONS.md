@@ -4,8 +4,10 @@
 
 | Operation | Administrator responsibility |
 |---|---|
-| Import verification records | Clean and standardize the Excel files and make edits in Excel. Upload updated copies from the dashboard. The minimum fields are full four-part name, grade, section, and at least one registered parent's phone number. |
-| Manage invitations | Send parent and staff invitations, set staff section grants, and approve invitations for mothers. After a student match, send the link manually to the matching number via WhatsApp. |
+| Import the term student list | At the start of each term, clean and standardize the Excel file and make edits in Excel. Upload updated copies from the dashboard. The required fields are full four-part name, grade, and section. |
+| Upload class invitations | After preparing the Classroom classes, upload each class's invite link and class code, linked to its section and subject. Update them when a class changes. |
+| Manage family links | Create a private family link with one seat per child and send it to the parent manually, for example through WhatsApp. Review and unlock links locked after failed name attempts. |
+| Manage staff invitations | Send staff invitations and set staff section grants. |
 | Map Classroom courses | Review the inventory from all four accounts and approve grade, section, and subject mappings. Flag ambiguous mappings for review. |
 | Approve documents | Files placed in the approved Drive folder are approved sources. The reader has read-only access. Store question statistics within the application. |
 | Review summaries | Open the weekly archive from the dashboard. |

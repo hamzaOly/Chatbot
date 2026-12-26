@@ -10,10 +10,11 @@ Families ask recurring questions after school and may need to open several Class
 
 - A text-only web app and installable Android APK with a shared backend and database. The assistant supports Modern Standard Arabic, Jordanian Arabic, and English.
 - Parents, students, staff, and the administrator. Sign-in uses Google. Invitations and approvals determine access to sections.
+- Parent onboarding through a private family link with one seat per child. The parent verifies each child by full four-part name against the term student list. The assistant then guides the parent through installing Google Classroom and joining each subject, by invite link or class code. It then offers a subject's study plan or the week's summary for the child's section.
 - All school Classroom courses across all subjects and sections, read through four authorized school accounts. Start with a small pilot across user groups.
 - Section-wide lessons and homework from published announcements, coursework, and materials, with links and daily and weekly summaries. Only the administrator can access the historical weekly archive.
 - One approved read-only Drive folder containing Google Docs and PDFs. When evidence is insufficient, provide the official school phone number for manual follow-up.
-- An admin dashboard for invitations, access, Excel uploads, course mappings, the weekly archive, and generalized question statistics. The administrator sends student invites manually via WhatsApp.
+- An admin dashboard for family links and their seats, invitations, access, the term student list upload, each class's invite link and class code, course mappings, the weekly archive, and generalized question statistics. The administrator sends each family link manually, for example through WhatsApp.
 
 ## Deferred
 

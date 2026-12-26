@@ -1,0 +1,69 @@
+# Verification Record
+
+[Test plan](TEST_PLAN.md) · [Phase 2 plan](../implementation/PHASE_2_PLAN.md) · [Project reference](../../PROJECT_MASTER_REFERENCE.md)
+
+This record separates what has been checked from what is only planned or assumed. Update it whenever a check runs. Never record tokens, client secrets, school records, names, emails, or phone numbers here. Record counts and outcomes only.
+
+| Status | Meaning |
+|---|---|
+| Live | Checked against the real Google service or a real device. |
+| Simulated | Checked by automated tests with synthetic data or simulated Google responses. |
+| Reported | Stated by another project or person and not yet checked in this repository. |
+| Documented | Taken from official Google documentation and not yet observed in this project. |
+| Unverified | Not checked yet. |
+
+For each new entry, record the date, commit, environment, method, result, and any known issue.
+
+## Current Status
+
+Recorded on 2026-12-26 at commit `9cde9fd`. Environment: Ubuntu, Python 3.14.4, FastAPI 0.168.4, httpx 0.29.0, Poppler `pdftotext`.
+
+| ID | Item | Status | Evidence |
+|---|---|---|---|
+| V-01 | The Classroom reader reads all three post types, follows pages, skips drafts, and rejects posts from another course or a repeated page token. | Simulated | [test_classroom.py](../../apps/api/tests/test_classroom.py), 7 tests |
+| V-02 | The multi-account probe prints counts only and continues after one account fails. | Simulated | [test_classroom_probe.py](../../apps/api/tests/test_classroom_probe.py), 2 tests. No live run recorded. |
+| V-03 | The course inventory merges by course ID, flags conflicts, protects spreadsheet cells, and writes no file after a partial read. | Simulated | [test_classroom_inventory.py](../../apps/api/tests/test_classroom_inventory.py), 7 tests. Not run live. |
+| V-04 | The Drive probe checks folder membership and trash status before reading, and extracts text from a Docs export and a text-based PDF. | Simulated | [test_drive_probe.py](../../apps/api/tests/test_drive_probe.py), 4 tests. Real `pdftotext` on a synthetic PDF. |
+| V-05 | The homework endpoint resolves the section from the parent's grants, excludes other sections, and denies unknown parents and unlinked children. | Simulated | [test_homework.py](../../apps/api/tests/test_homework.py) |
+| V-06 | Sunday through Wednesday posts at or after 18:00 move to the next summary, and the summary switches at 09:00. | Simulated | [test_homework.py](../../apps/api/tests/test_homework.py) |
+| V-07 | On Friday before 09:00 the final Thursday summary is shown, including Thursday posts until midnight. | Simulated | [test_homework.py](../../apps/api/tests/test_homework.py). The test also fails under the previous rule, as intended. |
+| V-08 | A failed read returns `unverified` and is not confused with a successful empty read. | Simulated | [test_homework.py](../../apps/api/tests/test_homework.py), 11 tests in total |
+| V-09 | The local demo serves its three scenarios, and the default app excludes the demo routes. | Simulated | [test_homework_demo.py](../../apps/api/tests/test_homework_demo.py), 2 tests |
+| V-10 | Full API suite. | Simulated | 33 tests passed on 2026-12-26. |
+| V-11 | The four reader accounts are personal Gmail accounts, each linked through its own OAuth consent. | Reported | The owner's Classroom Manager project. |
+| V-12 | The reader accounts teach 292 active courses. | Reported | Classroom Manager's first roster sync. Sync duration was not measured. |
+| V-13 | Google expires refresh tokens after 7 days for External apps in Testing. Production removes this limit. Unverified published apps allow up to 100 users with sensitive scopes. | Documented | [Manage App Audience](https://support.google.com/cloud/answer/15549945), [OAuth 2.0 overview](https://developers.google.com/identity/protocols/oauth2), checked 2026-12-26 |
+## Open Items
+
+| ID | Item | Planned check |
+|---|---|---|
+| U-01 | Which Classroom timestamp represents publication: `creationTime` or `scheduledTime`. | Phase 2.4 timestamp counts, then compare with posts known to be scheduled. |
+| U-02 | Course coverage across the four accounts and the unique course count from this repository's tools. | Phase 2.4 |
+| U-03 | Full sync duration and Classroom quota use. | Phase 2.4 |
+| U-04 | `classroom.coursework.students.readonly` works for all four accounts. | Phase 2.3 linking and 2.4 reads |
+| U-05 | Refresh tokens still work more than 7 days after linking in Production. | Phase 2.3, eight days after linking |
+| U-06 | Google sign-in and session storage work on the Android APK. | Phase 2.6, T-01 |
+| U-07 | Pilot parents can open original Classroom links with their own accounts. | Pilot, T-02 |
+| U-08 | The Drive scope and a live read of the approved folder. | Phase 5 |
+| U-09 | Text extraction from scanned PDFs. | Phase 5 |
+| U-10 | The weekly summary, holiday handling, and posts published on Friday or Saturday. | Not implemented. The holiday rule still needs the owner's decision. |
+| U-11 | Four-part names typed by parents match the term student list despite spacing and common Arabic spelling variants, without accepting a different name part. | Phase 3 with synthetic names, then the pilot |
+| U-12 | Class invite links open the join screen in the Classroom app on Android and iPhone, and joining by class code with the plus (+) button works for personal Gmail accounts. | Pilot, T-07 |
+| U-13 | Which Google account joins the classes, the parent's or the child's. | Owner decision. See the open questions in Sign-in and Invitations. |
+
+## Phase 2 Checks
+
+Fill in the result, date, and commit as each check runs.
+
+| ID | Check | Milestone | Result |
+|---|---|---|---|
+| P2-01 | The Classroom Manager Cloud project has a new Web client and shows the publishing status "In production" with the scopes listed in Google integrations, including `openid`. | 2.1 | Pending |
+| P2-02 | The client secret is stored outside the repository, and `git status` shows no secret file. | 2.1 | Pending |
+| P2-03 | Migrations apply and roll back on a local test database. | 2.2 | Pending |
+| P2-04 | Simulated linking rejects bad state, wrong scopes, a missing refresh token, and duplicate accounts. | 2.3 | Pending |
+| P2-05 | All four accounts show `linked` after one consent each. | 2.3 | Pending |
+| P2-06 | A refresh succeeds eight days after linking. | 2.3 | Pending |
+| P2-07 | The first live measurement records course and post counts and duration, with no post text stored. | 2.4 | Pending |
+| P2-08 | Expired or revoked sessions and revoked grants are denied on the next request. | 2.5 | Pending |
+| P2-09 | T-01: the same synthetic account gets the same answers on web and on the APK. | 2.6 | Pending |
+| P2-10 | The built web bundle and APK contain no client secret or server key. | 2.6 | Pending |

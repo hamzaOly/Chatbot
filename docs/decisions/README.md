@@ -121,3 +121,30 @@ four months. The server checks grants on every request. Signing in to Google on 
 visit adds friction. Storing Google tokens for parents is unnecessary because the system
 never reads a parent's Google data. The session rules are in
 [Privacy and Access Control](../security/PRIVACY_AND_ACCESS_CONTROL.md).
+
+## Family links and guided Classroom enrollment
+
+The owner described the onboarding workflow. At the start of each term the administrator
+uploads the student list with each student's full four-part name, grade, and section,
+and uploads each class's invite link and class code. The administrator creates a private
+family link with one seat per child and sends it to the parent. The parent signs in with
+Google and gives each child's four-part name. When a name matches exactly one student,
+the assistant guides the parent through installing Classroom and joining each subject.
+It uses the invite link first and the class code with the plus (+) button steps when a
+link fails. The steps are in [Sign-in and Invitations](../workflows/ACCESS_AND_INVITATIONS.md).
+
+A four-part name is known to classmates and relatives, so a public link with a name check
+would let anyone learn a student's section and receive its class codes. The owner chose a
+private link per family. The link is bound to the first Google account that opens it, and
+three failed name attempts lock it. The name confirms the child; the link is the main
+protection.
+
+The earlier student flow matched a parent phone number and needed a WhatsApp invitation
+for each student. Matching students by Classroom roster email was also considered. Both
+were dropped because the term student list already gives each child's section, and the
+parent completes enrollment in one guided conversation. The term student list therefore
+no longer requires parent phone numbers.
+
+The reader client is added to the Classroom Manager Google Cloud project at the owner's
+direction. Publishing that project to Production removes the 7-day limit for both
+applications. A change or deletion in that project now affects both applications.

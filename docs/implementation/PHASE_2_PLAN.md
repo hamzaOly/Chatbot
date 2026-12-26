@@ -1,0 +1,131 @@
+# Phase 2 Plan: Reader Accounts, Foundation, and Sign-in
+
+[Delivery plan](DELIVERY_PLAN.md) · [Google integrations](../architecture/GOOGLE_INTEGRATIONS.md) · [Privacy and access control](../security/PRIVACY_AND_ACCESS_CONTROL.md) · [Verification record](../testing/VERIFICATION.md)
+
+**Status:** Planned. Nothing in this plan is implemented. Each milestone starts only after the owner approves it. Installations, database migrations, and reads of real school accounts need separate approval when they come up.
+
+## Goal
+
+Replace manual access tokens with a one-time link for each of the four reader accounts. Measure a real read of all courses. Then build the database, Google sign-in, four-month sessions, and the web and Android clients. The phase ends when T-01 passes for synthetic data: the same account gets the same answer on web and on the APK, and neither client contains credentials.
+
+## Order
+
+Reader account linking comes first. Without it there is no automatic sync, and phase 1 still lacks real coverage and sync duration figures. Those figures decide whether the [sync schedule](../architecture/GOOGLE_INTEGRATIONS.md#classroom-synchronization-schedule) holds. Sign-in and the clients follow.
+
+| Milestone | Owner actions | Installs | Migrations | Real school data |
+|---|---|---|---|---|
+| 2.1 Google Cloud setup in the Classroom Manager project | Yes | None | None | None |
+| 2.2 Database foundation | Approve | PostgreSQL, Python packages | First migration | None |
+| 2.3 Reader account linking | Link four accounts | None | Possibly one | Tokens only |
+| 2.4 First live measurement | Approve the run | None | None | Counts only |
+| 2.5 Google sign-in and sessions | Second Cloud project | `google-auth` | One | None |
+| 2.6 Web client and APK | Android device, signing key | Node.js, React, Capacitor | None | None |
+
+All Google Cloud items used here are free. Any paid service will be presented with its price before approval.
+
+## 2.1 Google Cloud Setup
+
+The owner does this from their own Google account. No code is involved.
+
+1. Open the existing Classroom Manager Google Cloud project. The Classroom API is already enabled there.
+2. Confirm the consent screen lists every scope in [Google integrations](../architecture/GOOGLE_INTEGRATIONS.md#reader-account-authorization), including `openid`. Add any that are missing.
+3. Create a new OAuth client of type Web application. Add the redirect URI `http://127.0.0.1:8000/admin/reader-accounts/callback` for local development. Leave the Classroom Manager desktop client unchanged.
+4. Publish the app to Production. Google will show an unverified app warning on consent. This is expected. Publishing covers the whole project, so Classroom Manager's accounts must approve once more and then stop expiring every 7 days.
+5. Save the new client's ID and secret in a file outside the repository, for example `~/.config/al-safwa/reader-oauth.env`, readable only by the owner. Never paste the secret into chat, the repository, or logs.
+
+**Done when:** the Web client exists, the publishing status reads "In production", and the secret is stored outside the repository.
+
+## 2.2 Database Foundation
+
+**Installs needing approval:** PostgreSQL from the Ubuntu packages, and the Python packages SQLAlchemy, Alembic, psycopg, and cryptography. Each will be added to [requirements.txt](../../apps/api/requirements.txt).
+
+**Planned files:** `apps/api/app/db.py` for the connection, `apps/api/alembic/` for migrations, and `apps/api/app/crypto.py` for token encryption.
+
+**First migration (needs approval):**
+
+| Table | Contents |
+|---|---|
+| `reader_account` | Account number 1 to 4, Google subject ID, a label set by the administrator, status (`linked` or `reconnect_required`), encrypted refresh token, granted scopes, linked and last refresh times. |
+| `oauth_state` | One-time sign-in state, a hash of the PKCE verifier, the account number, and a short expiry. |
+| `sync_run` | Start and end time, status, and per-account counts. It stores no post text. |
+
+Refresh tokens are encrypted with a key read from the `READER_TOKEN_KEY` environment variable, kept outside the repository. While the database and key share one machine this protects mainly against leaked backups and database dumps. Hosting will move the key to a secret store.
+
+**Tests:** migrations apply and roll back on a local test database, encryption round-trips, and a token never appears in an object's text form or in logs.
+
+## 2.3 Reader Account Linking
+
+Until the administrator can sign in (2.5), these routes are served only on `127.0.0.1` and require a temporary `ADMIN_SETUP_KEY` bearer value, as the Classroom probe does today. Milestone 2.5 replaces that key with the administrator role.
+
+| Route | Behavior |
+|---|---|
+| `POST /admin/reader-accounts/{number}/link` | Creates a one-time state and PKCE verifier and returns the Google authorization URL with offline access and forced consent. |
+| `GET /admin/reader-accounts/callback` | Checks the state, exchanges the code, and accepts the grant only when the scopes match exactly and a refresh token is present. Rejects an account already linked under another number. Stores the encrypted token. |
+| `GET /admin/reader-accounts` | Lists number, label, status, and link time. Never returns a token. |
+| `DELETE /admin/reader-accounts/{number}` | Revokes the token at Google and deletes the record. |
+
+When a refresh returns `invalid_grant`, the account becomes `reconnect_required` and the other accounts continue.
+
+**Simulated tests:** a missing, reused, or expired state is rejected. Missing, extra, or write scopes are rejected. A missing refresh token is rejected. Linking the same Google account twice is rejected. `invalid_grant` marks only that account. No response or log line contains a token.
+
+**Owner live check:** link each of the four accounts once and confirm the unverified warning appears and the status reads `linked`. Eight days later, confirm a refresh still succeeds. That proves the Production status removed the 7-day limit.
+
+## 2.4 First Live Measurement
+
+This step needs the school's authorization to read all four accounts.
+
+A local command, `python -m app.sync_measure`, refreshes access tokens from the stored refresh tokens. For each account it lists courses twice: all visible courses, and active courses the account teaches. It then reads the three post types for each unique course. It records the following:
+
+- course and post counts per account and post type
+- courses visible to more than one account
+- total and per-account duration
+- per-course failures by HTTP status
+- how many posts carry `creationTime`, `scheduledTime`, and `updateTime`
+
+It retries 429 and 5xx responses up to four times, waiting 1, 2, 4, and 8 seconds. It stores counts in `sync_run` and keeps no post text, titles, or links. Storing real posts waits for phase 4.
+
+**Done when:** the figures are recorded in the [verification record](../testing/VERIFICATION.md) and compared with the 292 active courses reported by Classroom Manager.
+
+## 2.5 Google Sign-in and Sessions
+
+The owner creates a second Google Cloud project for user sign-in with only `openid`, `email`, and `profile`. That project needs no verification, and its tokens have no 7-day limit.
+
+**Install needing approval:** `google-auth`, used to verify Google ID tokens.
+
+**Planned behavior:**
+
+- Verify the ID token's signature, audience, issuer, and expiry, then find or create the user by Google subject ID.
+- Issue a random session token valid for 120 days and store only its hash. Revoke it on sign-out or by the administrator.
+- Check grants on every request. Revoking a grant takes effect on the next request even though the session is still valid.
+- Web uses a secure, HTTP-only, SameSite cookie. The Android client keeps the session in secure device storage.
+- Replace `ADMIN_SETUP_KEY` with the administrator role.
+
+The migration adds `app_user` and `session`. Parent, student, and grant records use synthetic data only in this phase. Family links, name verification, and guided Classroom enrollment come in phase 3 on top of this sign-in.
+
+**Simulated tests:** wrong audience or issuer and expired ID tokens are rejected. Expired and revoked sessions are rejected. A revoked grant denies the next request. A session from one user never reaches another user's children.
+
+## 2.6 Web Client and APK
+
+**Installs needing approval:** Node.js LTS and the React (via Vite) and Capacitor packages in `apps/client/`.
+
+**Owner actions:** create an Android OAuth client in the sign-in project with the APK signing key fingerprint, and provide an Android device for installation.
+
+**Steps:**
+
+1. Build a minimal chat page that signs in with Google and asks the existing homework endpoint about a synthetic child.
+2. Package it with Capacitor and install the APK.
+3. Test Google sign-in on Android early. It may need a native plugin, which ADR-002 flags as a risk.
+
+**Tests:** T-01 with synthetic data. The same account gets the same answers on web and APK. A search of the built web bundle and APK finds no client secret or server key.
+
+## Risks
+
+- The unverified app warning may worry the people approving the reader accounts. Only those four accounts see it, not parents.
+- If Google later requires verification for these scopes, the fallback is the verification process. Restricted Drive scopes would need a heavier security assessment.
+- The reader client shares the Classroom Manager project. Changing its consent screen or deleting the project affects both applications.
+- Losing `READER_TOKEN_KEY` or `ADMIN_SETUP_KEY` means relinking the accounts. That costs time but exposes no data.
+- Hosting is still open. The production redirect URI, cookie domain, and secret store wait for that decision.
+
+## Out of Scope
+
+Storing real post content and the scheduled sync job (phase 4), the term student list upload, class invite links and codes, family links, name verification, and guided Classroom enrollment (phase 3), the Drive scope and document retrieval (phase 5), and the language model.

@@ -79,19 +79,66 @@ When a refresh returns `invalid_grant`, the account becomes `reconnect_required`
 
 ## 2.4 First Live Measurement
 
-This step needs the school's authorization to read all four accounts.
+**Goal:** before building the real sync, measure what it will face: how many courses the four accounts cover, how many posts exist, how long a full read takes, and which timestamps Google provides. The results answer U-01, U-02, and U-03 in the [verification record](../testing/VERIFICATION.md) and set the real sync schedule in phase 4.
 
-A local command, `python -m app.sync_measure`, refreshes access tokens from the stored refresh tokens. For each account it lists courses twice: all visible courses, and active courses the account teaches. It then reads the three post types for each unique course. It records the following:
+**Approvals:** the school's authorization to read the four accounts, the code, and the live run itself. No installation and no new migration are needed: the `sync_run` table from 2.2 holds the results.
 
-- course and post counts per account and post type
-- courses visible to more than one account
-- total and per-account duration
-- per-course failures by HTTP status
-- how many posts carry `creationTime`, `scheduledTime`, and `updateTime`
+### What is read
 
-It retries 429 and 5xx responses up to four times, waiting 1, 2, 4, and 8 seconds. It stores counts in `sync_run` and keeps no post text, titles, or links. Storing real posts waits for phase 4.
+The command never receives post text. Every Classroom request names the fields it needs, so Google returns no titles, descriptions, links, or attachments.
 
-**Done when:** the figures are recorded in the [verification record](../testing/VERIFICATION.md) and compared with the 292 active courses reported by Classroom Manager.
+| Step | Request | Fields returned |
+|---|---|---|
+| Courses, all | `courses` for each account, every state | `id`, `courseState` |
+| Courses, taught | `courses?teacherId=me&courseStates=ACTIVE` for each account | `id` |
+| Posts | announcements, coursework, and materials for each unique active course, published and draft states | `id`, `courseId`, `state`, `creationTime`, `scheduledTime`, `updateTime` |
+
+Each unique active course is read once, through the first account that lists it. If that account gets 403 or 404, the next account that lists the course is tried. Course names are not requested.
+
+### What is recorded
+
+All figures are counts, stored in one `sync_run` row and printed to the terminal:
+
+- courses per account, by state, and the taught active courses per account
+- unique active courses, and how many are visible to one, two, three, or four accounts
+- active courses that no account can read, as a count
+- posts per type and state
+- posts with `scheduledTime`, and how far it falls from `creationTime` (same minute, later, or missing)
+- published posts created in the last 7 and 30 days, to estimate the daily sync volume
+- total duration, duration per account and per post type, request count, retries, and responses by HTTP status
+
+Course IDs of failed reads are stored only in the local database, for follow-up, and never in the repository or the terminal output. The run status is `succeeded`, `partial` when some courses or one account failed, or `failed` when nothing could be read.
+
+### Behavior
+
+- Access tokens come from the stored refresh tokens through `ReaderLinking.access_token`. An account that needs reconnection is skipped and reported, and the other accounts continue.
+- Requests run one at a time. Parallel reads wait until the first figures show they are needed.
+- 429 and 5xx responses are retried up to four times, waiting 1, 2, 4, and 8 seconds, or the `Retry-After` value when Google sends one.
+- Pagination uses the existing checks: a repeated page token stops the read and counts as a failure.
+- The command takes `--accounts 1 2 3 4` to measure a subset, and prints nothing but counts and durations.
+
+**Files:** `apps/api/app/sync_measure.py` for the command and `apps/api/tests/test_sync_measure.py` for its tests. The existing `classroom.py` reader stays unchanged, because it reads post text for the homework path.
+
+### Simulated tests
+
+With synthetic responses through `httpx.MockTransport`:
+
+- every request names its fields, and no title, text, or link reaches the counts even when the simulated response includes them
+- pagination, and courses seen by several accounts counted once
+- the fallback account after 403 or 404
+- retries with `Retry-After` and the backoff limit, using a fake sleep
+- an account marked for reconnection gives `partial` while the others continue
+- the `sync_run` row moves from `running` to its final status with the expected counts
+
+### Owner live run
+
+1. Confirm the school's authorization.
+2. Run `python -m app.sync_measure` once from `apps/api`.
+3. Record the counts in the verification record. Compare the active course count with the 292 courses reported by Classroom Manager.
+
+U-01 is only partly answered by counts. Settling which timestamp marks publication also needs one known scheduled post: a teacher schedules a post for a set time, and the next run compares both timestamps.
+
+**Done when:** P2-07 passes, the figures are recorded, and U-02 and U-03 are closed or have a stated follow-up.
 
 ## 2.5 Google Sign-in and Sessions
 

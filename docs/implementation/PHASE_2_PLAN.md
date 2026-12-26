@@ -2,7 +2,7 @@
 
 [Delivery plan](DELIVERY_PLAN.md) · [Google integrations](../architecture/GOOGLE_INTEGRATIONS.md) · [Privacy and access control](../security/PRIVACY_AND_ACCESS_CONTROL.md) · [Verification record](../testing/VERIFICATION.md)
 
-**Status:** Milestones 2.1 and 2.2 are complete. The 2.3 linking code is implemented and tested with simulated Google responses; linking the four real accounts is pending. The remaining milestones are planned and not implemented. Each milestone starts only after the owner approves it. Installations, database migrations, and reads of real school accounts need separate approval when they come up.
+**Status:** Milestones 2.1, 2.2, and 2.3 are complete. The four reader accounts were linked on 2026-12-26. The eight-day refresh check (P2-06) is due on 2027-01-03. The remaining milestones are planned and not implemented. Each milestone starts only after the owner approves it. Installations, database migrations, and reads of real school accounts need separate approval when they come up.
 
 ## Goal
 
@@ -31,12 +31,12 @@ The owner does this from their own Google account. No code is involved.
 2. Enable the Google Classroom API.
 3. Configure the consent screen as External and add every scope in [Google integrations](../architecture/GOOGLE_INTEGRATIONS.md#reader-account-authorization), including `openid`.
 4. Create an OAuth client of type Web application. Add the redirect URI `http://127.0.0.1:8000/admin/reader-accounts/callback` for local development.
-5. Publish the app to Production. Google will show an unverified app warning on consent. This is expected.
+5. Publish the app to Production. **Publish app** stays disabled until the Branding page has a public home page and a privacy policy whose domain is listed under Authorized domains. Google will show an unverified app warning on consent. This is expected.
 6. Save the downloaded client file outside the repository in `~/.config/al-safwa/`, with the folder readable only by the owner. Never paste the secret into chat, the repository, or logs.
 
 **Done when:** the Web client exists, the publishing status reads "In production", and the secret is stored outside the repository.
 
-**Result:** completed on 2026-12-26. The owner created the project and the Web client and confirmed the "In production" status. The client file is in `~/.config/al-safwa/` with owner-only permissions. The scope list is confirmed when the first account is linked in 2.3.
+**Result:** completed on 2026-12-26. The owner created the project and the Web client. The client file is in `~/.config/al-safwa/` with owner-only permissions. The "In production" status was first reported too early: the app was still in Testing, and the first link attempt in 2.3 failed with `403 access_denied`. After a home page and privacy policy were published on GitHub Pages and added to Branding, the owner published the app the same day. The scope list was confirmed when the accounts were linked in 2.3.
 
 ## 2.2 Database Foundation
 
@@ -75,7 +75,7 @@ When a refresh returns `invalid_grant`, the account becomes `reconnect_required`
 
 **Owner live check:** link each of the four accounts once and confirm the unverified warning appears and the status reads `linked`. Eight days later, confirm a refresh still succeeds. That proves the Production status removed the 7-day limit.
 
-**Result so far:** on 2026-12-26 the routes, the linking logic, and refresh handling were implemented in `app/google_oauth.py` and `app/reader_accounts.py`. No new migration was needed. 26 new tests pass, 75 in total. The live linking of the four accounts has not run yet.
+**Result:** on 2026-12-26 the routes, the linking logic, and refresh handling were implemented in `app/google_oauth.py` and `app/reader_accounts.py`. No new migration was needed. 26 new tests pass, 75 in total. The same day the four accounts were linked live, one consent each. All four hold exactly the five required scopes, and a refresh succeeded for each. The older scope alias was not needed. The eight-day refresh check is due on 2027-01-03 (P2-06).
 
 ## 2.4 First Live Measurement
 

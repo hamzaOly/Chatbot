@@ -192,8 +192,9 @@ access, and forced consent, so Google always returns a refresh token. The state 
 random value stored only as a hash. It expires after 10 minutes and is deleted before the
 code exchange, so a callback can never be replayed. The callback accepts the grant only
 with exactly the five required scopes and a refresh token. It maps one older Classroom
-scope name that Classroom Manager reported. The first real link confirms whether that
-alias is needed.
+scope name that Classroom Manager reported. When the four real accounts were linked on
+2026-12-26, Google returned the current scope names, so the alias was not needed. It is
+kept because it costs nothing and accepts only the same read-only access.
 
 The Google account ID is read from the ID token returned by the token endpoint. OpenID
 Connect allows the direct TLS connection to Google to stand in for a signature check in
@@ -213,3 +214,25 @@ The alternatives were the `google-auth-oauthlib` flow helpers, and a loopback de
 flow like Classroom Manager's. The helpers add dependencies for a short, fully tested
 exchange already handled with `httpx`. A desktop flow would not carry over to the hosted
 server.
+
+## Public home page and privacy policy for the consent screen
+
+Google kept **Publish app** disabled for the reader client until the Branding page had a
+public home page and a privacy policy on an authorized domain. Without publishing, the
+app stays in Testing and refresh tokens expire after 7 days. The first link attempt
+failed with `403 access_denied` for this reason.
+
+The two pages are published with GitHub Pages from a separate public repository,
+`hamzaOly/al-safwa-assistant-site`, at <https://hamzaoly.github.io/al-safwa-assistant-site/>
+and <https://hamzaoly.github.io/al-safwa-assistant-site/privacy.html>. The authorized
+domain is `hamzaoly.github.io`. This project's repository stays private, and nothing from
+it is published. The privacy policy describes only what the code does: read-only
+Classroom access through the school's accounts, no rosters, submissions, or grades,
+encrypted refresh tokens, and the Limited Use commitment. It must be updated whenever
+the assistant's data practices change, for example when an external AI service starts
+processing Classroom content.
+
+The better long-term home is a page on the school's official website, because app
+verification later requires a domain the school controls. A Google Sites page was
+rejected because its domain cannot be added as an authorized domain. Adding the four
+accounts as test users was rejected because it keeps the 7-day expiry.

@@ -11,6 +11,13 @@
 
 Check identity and grants on the server before retrieving section content or displaying a link. A Google session or pending invitation does not itself grant access. Google applies its own permissions when users open original links.
 
+## Sessions
+
+- After Google sign-in verifies a parent or student, the server issues its own session valid for up to four months (120 days). The user signs in again when it expires.
+- The session proves identity only. The server checks current grants on every request, so revoking a grant, removing a child link, or revoking the session takes effect immediately.
+- The web client keeps the session in a secure, HTTP-only cookie. The Android client keeps it in secure device storage. Neither client stores Google tokens.
+- Session length for staff and the administrator remains open.
+
 ## Data Boundaries
 
 - Store student names, phone numbers, and parent data within the system, encrypted and access-controlled. Keep verification records out of the search index, chat logs, and model requests.

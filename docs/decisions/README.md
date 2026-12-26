@@ -94,3 +94,30 @@ preceding day is not a school day.
 
 The alternative was a special case for Friday morning. Separating school days from
 cutoff days states both rules directly and keeps one rollover check.
+
+## Scheduled sync, reader authorization, and parent sessions
+
+The owner approved this workflow. A server job reads Classroom at 14:30 and 18:05 on
+school days and at 08:30 on the following mornings. Chat answers come from stored
+posts. The school day ends at 14:00, so the first run lands before the after-school
+peak. The second run captures the 18:00 cutoff, and the third captures evening posts
+before the 09:00 switch. The details are in
+[Google integrations](../architecture/GOOGLE_INTEGRATIONS.md).
+
+Calling Classroom on every question was rejected. With 200 users in the first hour it
+would multiply API calls, slow answers, and expose answers to Google outages. A single
+daily sync was rejected because it would miss either the after-school questions or the
+evening posts before 09:00. Hourly syncs remain an option once sync duration and quota
+use are measured.
+
+The four reader accounts are personal Gmail accounts. Each approves a Web OAuth client
+once, and the consent screen is published to Production. Testing would expire refresh
+tokens after 7 days. App verification is unnecessary for four users below Google's
+100-user cap for unverified apps. Domain-wide delegation requires Google Workspace and
+is unavailable.
+
+Parents sign in with basic Google scopes and receive a server session that lasts up to
+four months. The server checks grants on every request. Signing in to Google on every
+visit adds friction. Storing Google tokens for parents is unnecessary because the system
+never reads a parent's Google data. The session rules are in
+[Privacy and Access Control](../security/PRIVACY_AND_ACCESS_CONTROL.md).

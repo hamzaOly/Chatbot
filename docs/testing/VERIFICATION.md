@@ -57,8 +57,8 @@ Fill in the result, date, and commit as each check runs.
 
 | ID | Check | Milestone | Result |
 |---|---|---|---|
-| P2-01 | The Classroom Manager Cloud project has a new Web client and shows the publishing status "In production" with the scopes listed in Google integrations, including `openid`. | 2.1 | Pending |
-| P2-02 | The client secret is stored outside the repository, and `git status` shows no secret file. | 2.1 | Pending |
+| P2-01 | The assistant's dedicated Cloud project has a Web client and shows the publishing status "In production" with the scopes listed in Google integrations, including `openid`. | 2.1 | Reported 2026-12-26: the owner confirmed the Web client and the "In production" status. The scopes are confirmed at the first link in 2.3. |
+| P2-02 | The client secret is stored outside the repository, and `git status` shows no secret file. | 2.1 | Passed 2026-12-26 at commit `5f2ec06`: the client file is in `~/.config/al-safwa/`, with folder mode 700 and file mode 600. No copy is left in Downloads, and the repository holds no secret file. |
 | P2-03 | Migrations apply and roll back on a local test database. | 2.2 | Pending |
 | P2-04 | Simulated linking rejects bad state, wrong scopes, a missing refresh token, and duplicate accounts. | 2.3 | Pending |
 | P2-05 | All four accounts show `linked` after one consent each. | 2.3 | Pending |

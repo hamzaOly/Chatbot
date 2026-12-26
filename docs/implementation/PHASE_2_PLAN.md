@@ -2,7 +2,7 @@
 
 [Delivery plan](DELIVERY_PLAN.md) · [Google integrations](../architecture/GOOGLE_INTEGRATIONS.md) · [Privacy and access control](../security/PRIVACY_AND_ACCESS_CONTROL.md) · [Verification record](../testing/VERIFICATION.md)
 
-**Status:** Planned. Nothing in this plan is implemented. Each milestone starts only after the owner approves it. Installations, database migrations, and reads of real school accounts need separate approval when they come up.
+**Status:** Milestone 2.1 is complete. The remaining milestones are planned and not implemented. Each milestone starts only after the owner approves it. Installations, database migrations, and reads of real school accounts need separate approval when they come up.
 
 ## Goal
 
@@ -14,7 +14,7 @@ Reader account linking comes first. Without it there is no automatic sync, and p
 
 | Milestone | Owner actions | Installs | Migrations | Real school data |
 |---|---|---|---|---|
-| 2.1 Google Cloud setup in the Classroom Manager project | Yes | None | None | None |
+| 2.1 Google Cloud setup (completed 2026-12-26) | Yes | None | None | None |
 | 2.2 Database foundation | Approve | PostgreSQL, Python packages | First migration | None |
 | 2.3 Reader account linking | Link four accounts | None | Possibly one | Tokens only |
 | 2.4 First live measurement | Approve the run | None | None | Counts only |
@@ -27,13 +27,16 @@ All Google Cloud items used here are free. Any paid service will be presented wi
 
 The owner does this from their own Google account. No code is involved.
 
-1. Open the existing Classroom Manager Google Cloud project. The Classroom API is already enabled there.
-2. Confirm the consent screen lists every scope in [Google integrations](../architecture/GOOGLE_INTEGRATIONS.md#reader-account-authorization), including `openid`. Add any that are missing.
-3. Create a new OAuth client of type Web application. Add the redirect URI `http://127.0.0.1:8000/admin/reader-accounts/callback` for local development. Leave the Classroom Manager desktop client unchanged.
-4. Publish the app to Production. Google will show an unverified app warning on consent. This is expected. Publishing covers the whole project, so Classroom Manager's accounts must approve once more and then stop expiring every 7 days.
-5. Save the new client's ID and secret in a file outside the repository, for example `~/.config/al-safwa/reader-oauth.env`, readable only by the owner. Never paste the secret into chat, the repository, or logs.
+1. Create a new Google Cloud project for the assistant, separate from Classroom Manager.
+2. Enable the Google Classroom API.
+3. Configure the consent screen as External and add every scope in [Google integrations](../architecture/GOOGLE_INTEGRATIONS.md#reader-account-authorization), including `openid`.
+4. Create an OAuth client of type Web application. Add the redirect URI `http://127.0.0.1:8000/admin/reader-accounts/callback` for local development.
+5. Publish the app to Production. Google will show an unverified app warning on consent. This is expected.
+6. Save the downloaded client file outside the repository in `~/.config/al-safwa/`, with the folder readable only by the owner. Never paste the secret into chat, the repository, or logs.
 
 **Done when:** the Web client exists, the publishing status reads "In production", and the secret is stored outside the repository.
+
+**Result:** completed on 2026-12-26. The owner created the project and the Web client and confirmed the "In production" status. The client file is in `~/.config/al-safwa/` with owner-only permissions. The scope list is confirmed when the first account is linked in 2.3.
 
 ## 2.2 Database Foundation
 
@@ -122,7 +125,6 @@ The migration adds `app_user` and `session`. Parent, student, and grant records 
 
 - The unverified app warning may worry the people approving the reader accounts. Only those four accounts see it, not parents.
 - If Google later requires verification for these scopes, the fallback is the verification process. Restricted Drive scopes would need a heavier security assessment.
-- The reader client shares the Classroom Manager project. Changing its consent screen or deleting the project affects both applications.
 - Losing `READER_TOKEN_KEY` or `ADMIN_SETUP_KEY` means relinking the accounts. That costs time but exposes no data.
 - Hosting is still open. The production redirect URI, cookie domain, and secret store wait for that decision.
 

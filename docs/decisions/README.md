@@ -145,6 +145,14 @@ were dropped because the term student list already gives each child's section, a
 parent completes enrollment in one guided conversation. The term student list therefore
 no longer requires parent phone numbers.
 
-The reader client is added to the Classroom Manager Google Cloud project at the owner's
-direction. Publishing that project to Production removes the 7-day limit for both
-applications. A change or deletion in that project now affects both applications.
+## Dedicated Google Cloud project for the reader client
+
+The owner created a new Google Cloud project for the assistant instead of adding the
+reader client to the Classroom Manager project. The project holds only the scopes the
+assistant needs, and changes to either application cannot affect the other. Its Web
+client was created and the app was published to Production on 2026-12-26.
+
+The alternative was to reuse the Classroom Manager project. That would have published
+both applications together and ended Classroom Manager's 7-day limit as well. It would
+also have tied the two applications to one consent screen and one project lifecycle.
+Classroom Manager stays unchanged and can be published separately.

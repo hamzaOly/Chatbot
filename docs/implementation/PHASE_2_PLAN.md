@@ -2,7 +2,7 @@
 
 [Delivery plan](DELIVERY_PLAN.md) · [Google integrations](../architecture/GOOGLE_INTEGRATIONS.md) · [Privacy and access control](../security/PRIVACY_AND_ACCESS_CONTROL.md) · [Verification record](../testing/VERIFICATION.md)
 
-**Status:** Milestones 2.1, 2.2, and 2.3 are complete. The four reader accounts were linked on 2026-12-26. The eight-day refresh check (P2-06) is due on 2027-01-03. The remaining milestones are planned and not implemented. Each milestone starts only after the owner approves it. Installations, database migrations, and reads of real school accounts need separate approval when they come up.
+**Status:** Milestones 2.1, 2.2, and 2.3 are complete. The four reader accounts were linked on 2026-12-26. The eight-day refresh check (P2-06) is due on 2027-01-03. The 2.4 measurement command is implemented and tested with simulated responses; its live run is pending. The remaining milestones are planned and not implemented. Each milestone starts only after the owner approves it. Installations, database migrations, and reads of real school accounts need separate approval when they come up.
 
 ## Goal
 
@@ -139,6 +139,8 @@ With synthetic responses through `httpx.MockTransport`:
 U-01 is only partly answered by counts. Settling which timestamp marks publication also needs one known scheduled post: a teacher schedules a post for a set time, and the next run compares both timestamps.
 
 **Done when:** P2-07 passes, the figures are recorded, and U-02 and U-03 are closed or have a stated follow-up.
+
+**Result so far:** on 2026-12-26 the owner confirmed the school's authorization to read the four accounts. The command is implemented in `app/sync_measure.py`, and 12 new tests pass, 87 in total. The live run has not happened yet.
 
 ## 2.5 Google Sign-in and Sessions
 

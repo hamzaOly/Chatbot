@@ -236,3 +236,21 @@ The better long-term home is a page on the school's official website, because ap
 verification later requires a domain the school controls. A Google Sites page was
 rejected because its domain cannot be added as an authorized domain. Adding the four
 accounts as test users was rejected because it keeps the 7-day expiry.
+
+## Count-only measurement of a full Classroom read
+
+Before the real sync is built, one command reads every active course of the four
+accounts and records only counts and durations. Each request names its fields, so Google
+returns IDs, states, and timestamps but no post text, titles, links, or course names.
+Nothing that identifies a student or a post leaves Google during the measurement. The
+counts go to the existing `sync_run` table, so no migration was needed.
+
+Each course is read once. An account that teaches the course is preferred, because only
+teachers can list drafts, and drafts with a scheduled time help settle which timestamp
+marks publication. Requests run one at a time, and 429 and 5xx responses are retried with
+growing waits. Parallel reads wait until the measured duration shows they are needed.
+
+The command needs `ADMIN_SETUP_KEY`, like the linking routes, because it is an
+administrator action. The alternatives were to extend the existing course inventory or
+the one-course probe. The inventory writes course names to a CSV file and the probe reads
+post text, so both would collect more than the measurement needs.

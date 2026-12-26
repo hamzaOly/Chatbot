@@ -18,6 +18,7 @@ This folder holds the FastAPI backend and the phase one feasibility tools. Every
 | [alembic/](alembic/) | Database migrations. [0001_reader_accounts.py](alembic/versions/0001_reader_accounts.py) creates the three tables. |
 | [app/google_oauth.py](app/google_oauth.py) | Reads the Web client file, builds the consent URL with PKCE, checks scopes and identity, and calls Google's token and revoke endpoints. |
 | [app/reader_accounts.py](app/reader_accounts.py) | Links each reader account once, stores its encrypted refresh token, refreshes access tokens, and serves the local admin routes. |
+| [app/sync_measure.py](app/sync_measure.py) | Measures one read-only pass over every active course of the linked accounts and stores counts only in `sync_run`. |
 | [tests/](tests/) | Synthetic tests for every module above. [tests/fixtures/demo-notice.pdf](tests/fixtures/demo-notice.pdf) is a one-page synthetic PDF. |
 
 ## Run the API Suite
@@ -83,6 +84,17 @@ curl -s -H "Authorization: Bearer $(cat ~/.config/al-safwa/admin-setup.key)" \
 ```
 
 If an account is rejected for its permissions, approve every requested permission on the consent screen. If Google returns no refresh token, remove the app's access in that Google account's security settings and link again. A Google account already linked under another number is refused. Its existing grant is left untouched.
+
+## Measure a Full Classroom Read
+
+Run this only with the school's authorization. It reads every active course of the linked accounts once and keeps counts only. Each request names the fields it needs, so Google returns no post text, titles, links, or course names.
+
+```bash
+ADMIN_SETUP_KEY="$(cat ~/.config/al-safwa/admin-setup.key)" DATABASE_URL="postgresql+psycopg:///al_safwa_dev" \
+  "$venv_dir/bin/python" -m app.sync_measure
+```
+
+Add `--accounts 1 2` to measure a subset. The command prints course and post counts by account, type, and state, timestamp counts, posts created in the last 7 and 30 days, durations, and requests by HTTP status. The same counts are stored in one `sync_run` row. The IDs of unreadable courses are stored only in that row and are never printed. The exit code is 0 for `succeeded`, 1 for `partial` or `failed`, and 2 when `ADMIN_SETUP_KEY` is missing. [tests/test_sync_measure.py](tests/test_sync_measure.py) covers the command with simulated Classroom responses.
 
 ## Google Classroom Read Probe
 

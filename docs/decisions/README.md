@@ -11,3 +11,75 @@ An architecture decision record (ADR) captures context, the decision, alternativ
 | [ADR-003: Google sign-in](ADR-003-google-sign-in.md) | Approved |
 
 Add records for later decisions such as hosting, language model provider, and semantic search if evaluation shows that it is needed.
+
+## Multi-account Classroom probe
+
+A local command reuses the single-course reader once per school account. It reads the
+course ID and a temporary access token through hidden terminal input and prints only
+aggregate counts per post type. A failed account does not stop the remaining accounts,
+and the exit status reports whether every read succeeded.
+
+The alternatives were to call the internal endpoint once per account or to read tokens
+from a file. The endpoint takes one token from the server environment, so testing four
+accounts would mean restarting with different credentials. A token file could be left
+on disk or committed by mistake. Hidden input keeps tokens in memory for one read.
+
+## Classroom course inventory export
+
+A local command lists course metadata from up to four accounts with only the
+`classroom.courses.readonly` scope. It merges courses by course ID, records which
+accounts can see each course, and flags metadata that differs between accounts. The
+output is a new CSV with owner-only permissions. The command never overwrites a file
+and creates no file when any account fails, so a partial inventory cannot be mistaken
+for a complete one. Formula-like cells are prefixed to prevent spreadsheet evaluation.
+
+The alternatives were an Excel workbook or writing mappings to the database. A workbook
+needs a new dependency, and spreadsheet tools open CSV directly. The database schema
+does not exist yet, and mappings need school review before the application uses them.
+
+## Phase one Drive extraction probe
+
+Use Drive's plain-text export for a native document and the installed Poppler
+`pdftotext` tool for a downloaded PDF with embedded text. Both paths check the
+file's direct parent and trash status before requesting content. Injecting an HTTP
+client lets the feasibility tests use local simulated responses. A separate Docs
+API client and a new Python PDF dependency are unnecessary for these two samples.
+
+## First homework answer
+
+The FastAPI factory enables the homework route when given a local source and synthetic
+parent grants. The server resolves the section from the selected child's grant and checks
+the section on each returned assignment. Doing both keeps access independent of request
+input and prevents a mixed source result from disclosing another section's homework.
+
+The source reports an incomplete read explicitly. The API returns a separate
+`unverified` answer so a failed read cannot be mistaken for a successful empty read.
+The first implementation uses the school's local calendar date. The publication cutoff
+and summary rollover rules will need a verified publication timestamp.
+
+The alternatives were to accept a section in the request or to connect the route to the
+Classroom reader directly. A request-supplied section still requires server-side grant
+resolution. A direct Classroom integration requires approved course mappings and a
+way to verify publication dates. The synthetic source lets the endpoint and its access
+checks run locally while those dependencies are pending.
+
+## Local homework web demo
+
+An explicitly selected Uvicorn entry point serves the page and configures synthetic
+grants and readings. This keeps demo access separate from the default API startup.
+The repository has no React application yet. Serving plain HTML and JavaScript from
+FastAPI avoids a second development server and package installation. The page fetches
+the existing endpoint so the server remains responsible for every homework decision.
+
+## Ordinary school-day homework timing
+
+The synthetic homework source now supplies timezone-aware publication timestamps.
+Date-only filtering could not distinguish the 18:00 cutoff from an earlier publication.
+The server queries a section for the full summary interval, including the preceding
+evening where applicable. Intervals include their start and exclude their end so a
+post at exactly 18:00 belongs to one summary. The selected label switches at 09:00
+after an ordinary school day. The API preserves the original Amman publication date.
+
+This step models ordinary Sunday through Wednesday cutoffs against a synthetic read.
+Persistent sync snapshots, holiday calendars, the Thursday weekly summary and live
+publication timestamp verification remain separate delivery work.

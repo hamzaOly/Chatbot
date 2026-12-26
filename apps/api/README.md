@@ -1,22 +1,35 @@
-# Google Classroom Read Probe
+# School Assistant API
 
-This unit reads published announcements, coursework, and course materials from one course through the Google Classroom API. It returns IDs, text, links, and the available source timestamps.
+This folder holds the FastAPI backend and the phase one feasibility tools. Everything here runs against synthetic data or simulated Google responses unless a section says otherwise.
 
 | File | Purpose |
 |---|---|
-| [app/classroom.py](app/classroom.py) | Fetches all pages and normalizes the three post types. |
-| [app/main.py](app/main.py) | Exposes an internal endpoint for one course selected by server configuration. |
-| [tests/test_classroom.py](tests/test_classroom.py) | Tests the endpoint with synthetic data and simulated Google responses. |
+| [app/classroom.py](app/classroom.py) | Fetches all pages and normalizes the three Classroom post types for one course. |
+| [app/main.py](app/main.py) | Registers the Classroom probe and homework answer endpoints when configured. |
+| [app/classroom_probe.py](app/classroom_probe.py) | Reuses the reader to check one course per school account and report counts locally. |
+| [app/classroom_inventory.py](app/classroom_inventory.py) | Exports a local CSV of visible courses across up to four accounts for mapping review. |
+| [app/drive_probe.py](app/drive_probe.py) | Reads text from a Google Doc or text-based PDF in one approved Drive folder. |
+| [app/homework.py](app/homework.py) | Defines the assignment source contract and builds answers for the authorized section. |
+| [app/homework_demo.py](app/homework_demo.py) | Opt-in local app with three synthetic homework scenarios. |
+| [app/homework_demo.html](app/homework_demo.html) | Demo page that fetches and displays the homework answer. |
+| [tests/](tests/) | Synthetic tests for every module above. [tests/fixtures/demo-notice.pdf](tests/fixtures/demo-notice.pdf) is a one-page synthetic PDF. |
 
-## Local Tests
+## Run the API Suite
 
-Run this from `apps/api` with the required packages available.
+Run this from `apps/api` using the project's virtual environment.
 
 ```bash
-python3 -B -m unittest discover -s tests -v
+venv_dir="$(realpath ../../.venv)"
+"$venv_dir/bin/python" -B -m unittest discover -s tests -v
 ```
 
-## Optional Live Probe
+The Drive PDF test needs the Poppler `pdftotext` executable on the system path.
+
+## Google Classroom Read Probe
+
+[app/classroom.py](app/classroom.py) reads published announcements, coursework, and course materials from one course through the Google Classroom API. It returns IDs, text, links, and the available source timestamps. [tests/test_classroom.py](tests/test_classroom.py) tests the endpoint with synthetic data and simulated Google responses.
+
+### Optional live endpoint
 
 Set all three variables in the server process environment to enable the endpoint. Keep credential values outside the repository.
 
@@ -24,6 +37,51 @@ Set all three variables in the server process environment to enable the endpoint
 - `CLASSROOM_ACCESS_TOKEN` is a temporary Google OAuth access token from the authorized school account. It needs the read scopes for announcements, coursework, and materials appropriate to that account's role.
 - `CLASSROOM_PROBE_KEY` is a separate temporary key for the internal endpoint. Pass it in the `Authorization: Bearer` header.
 
-When dependencies are available, `python3 -m uvicorn app.main:app --host 127.0.0.1` starts a local server. The endpoint is `GET /internal/classroom/posts`.
+From `apps/api`, `"$venv_dir/bin/python" -m uvicorn app.main:app --host 127.0.0.1` starts a local server. The endpoint is `GET /internal/classroom/posts`.
 
 The reader keeps `creationTime`, `scheduledTime`, and `updateTime` separate. Verify which field represents publication on live posts before applying the 18:00 summary cutoff. OAuth renewal, synchronization across all four accounts, and section mappings are future work.
+
+## Check Multiple Accounts Locally
+
+From `apps/api`, use the project's virtual environment. Select one course per account. Use an OAuth access token issued to the corresponding account.
+
+```bash
+venv_dir="$(realpath ../../.venv)"
+"$venv_dir/bin/python" -B -m app.classroom_probe --accounts 4
+```
+
+The default is three accounts. Pass `--accounts` with a value from 1 to 4. Enter the course ID and access token for each account in the requested order. Input is hidden in the terminal. The probe prints aggregate counts only. It continues if an account fails and returns an error status when any read fails. A successful empty read does not confirm every post type exists in that course.
+
+## Classroom Course Inventory
+
+[app/classroom_inventory.py](app/classroom_inventory.py) collects course metadata from up to four accounts and writes one CSV row per course for mapping review. It never reads posts or rosters, and it creates no CSV when any account fails. See [CLASSROOM_INVENTORY.md](CLASSROOM_INVENTORY.md) for the command, the required scope, and the review steps. Keep the generated CSV outside the repository.
+
+## Offline Drive Feasibility Check
+
+[app/drive_probe.py](app/drive_probe.py) checks direct folder membership and trash status before requesting content. It reads a plain-text Docs export or a text-based PDF using the local `pdftotext` executable. [tests/test_drive_probe.py](tests/test_drive_probe.py) supplies synthetic metadata and downloads entirely in memory.
+
+From the repository root, run only the Drive tests with:
+
+```bash
+PYTHONPATH=apps/api .venv/bin/python -B -m unittest discover -s apps/api/tests -p test_drive_probe.py -v
+```
+
+Live Drive authorization, shared drive folders, and scanned PDFs remain unverified.
+
+## Local Homework Answers
+
+`GET /children/{child_id}/homework` is available when a local caller builds the app with `create_app(homework=...)` and supplies a `HomeworkAnswers` instance with synthetic data. The bearer token identifies a synthetic parent. The server resolves the selected child's section from that parent's configured grants before reading assignments. The default server leaves this route disabled.
+
+The response contains a status (`found`, `empty`, or `unverified`), a message, and an assignment list. The response labels the summary with `summary_date`. Each item includes its title, source link, and original school-local publication date (`published_on`). The synthetic source receives a section and a publication interval, with an inclusive start and exclusive end. On ordinary Sunday through Wednesday school days, publication at or after 18:00 belongs to the next summary. The displayed summary changes at 09:00 the following morning in `Asia/Amman`. Future posts remain hidden.
+
+Not implemented yet: showing the final Thursday summary on Friday before 09:00, the weekly summary, holiday handling, and posts published on Friday or Saturday. [tests/test_homework.py](tests/test_homework.py) exercises the endpoint with synthetic grants, assignments, and read failures.
+
+### Open the synthetic homework demo
+
+From the repository root on Ubuntu, run:
+
+```bash
+.venv/bin/python -B -m uvicorn app.homework_demo:app --app-dir apps/api --host 127.0.0.1 --port 8000
+```
+
+Open <http://127.0.0.1:8000/>. Select Maya for a published assignment with a local source, Omar for an empty read, or Lina for a failed read. Click **Ask about homework**. Press Ctrl+C in the terminal to stop the server. [tests/test_homework_demo.py](tests/test_homework_demo.py) checks the demo scenarios and confirms the default app excludes the demo routes.

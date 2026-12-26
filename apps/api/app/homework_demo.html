@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Today's homework · Al Safwa</title>
+  <style>
+    :root { color-scheme: light; font: 100%/1.55 system-ui, sans-serif; color: #203c34; background: #f6f5ed; }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    header { border-bottom: 1px solid #ccd3c7; }
+    .wrap { width: min(54rem, 90%); margin-inline: auto; }
+    header .wrap { display: flex; align-items: center; justify-content: space-between; padding-block: 1rem; gap: 1rem; }
+    .brand { font: bold 1.45rem Georgia, serif; }
+    .demo { font-size: .82rem; color: #49635b; }
+    main { padding-block: clamp(2.5rem, 8vw, 5rem); }
+    h1 { font: normal clamp(2.6rem, 8vw, 4.6rem)/1.08 Georgia, serif; letter-spacing: -.045em; margin: 0; }
+    .intro { margin: .8rem 0 2.2rem; }
+    .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+    form, section { padding: clamp(1.2rem, 3vw, 2rem); border-radius: .85rem; }
+    form { background: #fffef9; border: 1px solid #d0d6c9; }
+    h2, label { display: block; font: bold 1.4rem Georgia, serif; margin: 0 0 1rem; }
+    select, button { display: block; width: 100%; padding: .75rem; font: inherit; border-radius: .45rem; }
+    select { background: white; color: inherit; border: 1px solid #87998b; }
+    button { margin-top: 1rem; background: #235644; color: white; border: 0; cursor: pointer; font-weight: 650; }
+    button:hover { background: #183f32; }
+    button:disabled { opacity: .65; }
+    :focus-visible { outline: 3px solid #ab6200; outline-offset: 3px; }
+    section { background: #e5edde; border-top: 4px solid #658662; }
+    p, ul { margin: 0; }
+    ul { padding-left: 1.2rem; }
+    ul:not(:empty) { margin-top: 1rem; }
+    a { color: #194c39; text-underline-offset: .2em; }
+    @media (max-width: 42rem) { .cards { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <header><div class="wrap"><span class="brand">Al Safwa</span><span class="demo">Local homework demo</span></div></header>
+  <main class="wrap">
+    <h1>Today's homework</h1>
+    <p class="intro">Choose a fictional child to try a homework lookup.</p>
+    <div class="cards">
+      <form>
+        <label for="child">Select a child</label>
+        <select id="child">
+          <option value="maya">Maya · Published assignment</option>
+          <option value="omar">Omar · No assignments</option>
+          <option value="lina">Lina · Read failure</option>
+        </select>
+        <button type="submit">Ask about homework</button>
+      </form>
+      <section aria-labelledby="answer-heading">
+        <h2 id="answer-heading">Homework answer</h2>
+        <div aria-live="polite" aria-atomic="true">
+          <p id="message">Select a child and ask to see their answer.</p>
+          <ul id="sources"></ul>
+        </div>
+      </section>
+    </div>
+  </main>
+  <script>
+    const form = document.querySelector("form");
+    const child = document.querySelector("#child");
+    const button = form.querySelector("button");
+    const message = document.querySelector("#message");
+    const sources = document.querySelector("#sources");
+    const initialMessage = message.textContent;
+
+    child.addEventListener("change", () => {
+      message.textContent = initialMessage;
+      sources.replaceChildren();
+    });
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      child.disabled = button.disabled = true;
+      message.textContent = "Checking homework…";
+      sources.replaceChildren();
+      try {
+        const response = await fetch("/children/" + encodeURIComponent(child.value) + "/homework", {
+          headers: { Authorization: "Bearer demo-parent" }
+        });
+        if (!response.ok) throw new Error("Homework request failed");
+        const answer = await response.json();
+        message.textContent = answer.message;
+        for (const assignment of answer.assignments) {
+          const link = document.createElement("a");
+          link.href = assignment.source_link;
+          link.textContent = assignment.title;
+          const item = document.createElement("li");
+          item.append(link, " (published " + assignment.published_on + ")");
+          sources.append(item);
+        }
+      } catch {
+        message.textContent = "Could not reach the homework service. Please try again.";
+      } finally {
+        child.disabled = button.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>

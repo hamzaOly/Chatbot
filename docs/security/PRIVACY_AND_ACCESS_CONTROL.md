@@ -20,6 +20,7 @@ Check identity and grants on the server before retrieving section content or dis
 ## Sessions
 
 - After Google sign-in verifies a parent or student, the server issues its own session valid for up to four months (120 days). The user signs in again when it expires.
+- Only the administrator can extend sessions, for one user or for all parents. No session lasts more than one year from the Google sign-in that created it. After that the user signs in with Google again.
 - The session proves identity only. The server checks current grants on every request, so revoking a grant, removing a child link, or revoking the session takes effect immediately.
 - The web client keeps the session in a secure, HTTP-only cookie. The Android client keeps it in secure device storage. Neither client stores Google tokens.
 - Session length for staff and the administrator remains open.

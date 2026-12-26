@@ -254,3 +254,16 @@ The command needs `ADMIN_SETUP_KEY`, like the linking routes, because it is an
 administrator action. The alternatives were to extend the existing course inventory or
 the one-course probe. The inventory writes course names to a CSV file and the probe reads
 post text, so both would collect more than the measurement needs.
+
+## Administrator session extensions with a one-year cap
+
+Parent sessions last 120 days. The owner wants to extend them from administration, for
+example before a new term, so parents are not signed out in the middle of a term. Only
+the administrator extends, for one user or for all parents. An extension never goes past
+one year from the Google sign-in that created the session. After that the parent signs in
+with Google again.
+
+Two alternatives were rejected. A sliding session that restarts with every use would keep
+a lost phone signed in for as long as someone opens it. Letting parents extend their own
+sessions without Google would have the same effect. The cap bounds the damage of a lost or
+shared device, and the administrator keeps the decision.

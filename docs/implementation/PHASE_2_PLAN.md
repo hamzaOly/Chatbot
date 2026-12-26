@@ -144,21 +144,94 @@ U-01 is only partly answered by counts. Settling which timestamp marks publicati
 
 ## 2.5 Google Sign-in and Sessions
 
-The owner creates a second Google Cloud project for user sign-in with only `openid`, `email`, and `profile`. That project needs no verification, and its tokens have no 7-day limit.
+**Goal:** parents, staff, and the administrator sign in once with Google and receive the assistant's own session. The administrator can extend parent sessions. The administrator role replaces `ADMIN_SETUP_KEY`. Family links and child verification come in phase 3 on top of this sign-in.
 
-**Install needing approval:** `google-auth`, used to verify Google ID tokens.
+**Approvals, each when it comes up:** the second Cloud project (the owner's console work), installing `google-auth` and `requests`, the privacy policy update on the public site, migration `0002`, and the live sign-in check.
 
-**Planned behavior:**
+### Owner Setup in Google Cloud
 
-- Verify the ID token's signature, audience, issuer, and expiry, then find or create the user by Google subject ID.
-- Issue a random session token valid for 120 days and store only its hash. Revoke it on sign-out or by the administrator.
-- Check grants on every request. Revoking a grant takes effect on the next request even though the session is still valid.
-- Web uses a secure, HTTP-only, SameSite cookie. The Android client keeps the session in secure device storage.
-- Replace `ADMIN_SETUP_KEY` with the administrator role.
+The owner does this from their own Google account, as in 2.1. No code is involved.
 
-The migration adds `app_user` and `session`. Parent, student, and grant records use synthetic data only in this phase. Family links, name verification, and guided Classroom enrollment come in phase 3 on top of this sign-in.
+1. Create a second Google Cloud project for sign-in, separate from `al-safwa-assistant`. The reader project keeps its 100-user cap for unverified apps. A project that asks only for basic scopes needs no verification, so parents are not capped.
+2. Configure the consent screen as External with only `openid`, `email`, and `profile`. Do not upload a logo, because a logo requires verification.
+3. Fill in Branding with the same home page, privacy policy, and authorized domain as the reader project. Then publish to Production.
+4. Create a Web application client. Add `http://localhost:8000` as an authorized JavaScript origin for local development. Sign-in uses no client secret. The Android client follows in 2.6.
+5. Store the client ID outside the repository in `~/.config/al-safwa/`. The client ID is not secret, but the hosted address and the Android client depend on it.
 
-**Simulated tests:** wrong audience or issuer and expired ID tokens are rejected. Expired and revoked sessions are rejected. A revoked grant denies the next request. A session from one user never reaches another user's children.
+**Privacy policy:** the public policy describes only the reader accounts today. Before parents sign in, it gains a section on sign-in: the name, email address, and Google account ID the assistant receives, why it keeps them, the session length and extensions, and how to sign out or ask for deletion. The owner reviews the text before it is published.
+
+### Sign-in Flow
+
+1. The client asks the server for a one-time nonce. The server keeps only its hash, for 10 minutes.
+2. The client shows the Google sign-in button with that nonce. The web uses Google Identity Services, and the APK uses Android's Credential Manager in 2.6. Both return a Google ID token whose audience is the Web client ID.
+3. The client sends the ID token to `POST /auth/google`. The server verifies the signature against Google's keys and checks the audience, issuer, expiry, verified email, and nonce. It consumes the nonce, so a captured ID token cannot be replayed.
+4. The server finds or creates the user by Google account ID and issues a random session token. It stores only the token's hash.
+5. The web receives the session in a secure, HTTP-only, SameSite=Lax cookie. The APK receives it in the response body and keeps it in secure device storage. Neither client stores Google tokens.
+
+### Sessions and Extensions
+
+| Rule | Value |
+|---|---|
+| Parent session | 120 days from the Google sign-in. |
+| Extension | Only the administrator extends, for one user or for all parents at once, by a number of days or to a date. |
+| Cap | One year from the Google sign-in that created the session. An extension past the cap stops at the cap, and the result says how many sessions reached it. |
+| After the cap | The user signs in with Google again, which starts a new session and a new cap. |
+| Administrator session | 12 hours. Staff session length stays open. |
+| Every request | The session must exist, be unrevoked and unexpired, and belong to an active user. Grants are checked separately on every request. |
+
+Sign-out revokes the current session. The administrator can revoke all sessions of a user or disable the user. Each extension, revocation, and role change is recorded in an audit table with the acting administrator, the action, a count, and the time, without names or emails.
+
+### Data
+
+Migration `0002` adds four tables:
+
+| Table | Contents |
+|---|---|
+| `app_user` | Google account ID (unique), role (`parent`, `staff`, or `admin`), status (`active` or `disabled`), encrypted email and name, creation and last sign-in times. |
+| `user_session` | Token hash (unique), user, client (`web` or `android`), Google sign-in time, expiry, revocation time, and the last use, updated at most once a day. |
+| `sign_in_nonce` | Nonce hash and expiry. |
+| `audit_event` | Acting user, action, counts, and time. |
+
+Email and name are encrypted with the same key as the reader tokens, because users are found by Google account ID and never by email.
+
+### Routes
+
+| Route | Access | Behavior |
+|---|---|---|
+| `POST /auth/nonce` | Anyone | Returns a one-time nonce. |
+| `POST /auth/google` | Anyone with a valid ID token | Signs in and issues the session. |
+| `POST /auth/sign-out` | Signed in | Revokes the current session. |
+| `GET /me` | Signed in | Returns the role and display name. |
+| `GET /admin/sessions` | Administrator | Lists sessions with masked emails, expiry, and cap. |
+| `POST /admin/sessions/extend` | Administrator | Extends one user's sessions or all parent sessions, up to the cap. |
+| `POST /admin/users/{id}/revoke-sessions` | Administrator | Revokes all of a user's sessions. |
+| `POST /admin/users/{id}/disable` | Administrator | Disables the user and revokes their sessions. |
+
+State-changing routes accept a web request only from the assistant's own origin. The reader account routes move from `ADMIN_SETUP_KEY` to the administrator role; the Google callback stays as it is. The homework endpoint takes the parent from the session instead of a bearer value and still checks the parent's grants on every request.
+
+**First administrator:** the owner signs in once, then runs a local command, `python -m app.users promote`, that lists recent sign-ins with masked emails and makes the chosen user the administrator. Nothing in the repository names the administrator.
+
+**Files:** `app/auth.py` for ID token verification, sessions, and routes, `app/users.py` for the promotion command, a migration in `alembic/versions/`, and tests for each.
+
+### Simulated Tests
+
+- An ID token with a wrong audience or issuer, an expired token, an unverified email, a bad signature, or a missing, expired, or reused nonce is rejected.
+- Only the token hash is stored, and no response or log line contains a session token or an ID token.
+- Expired, revoked, and capped sessions, and sessions of disabled users, are rejected on the next request.
+- An extension never passes one year from the Google sign-in, reports the sessions it capped, and is audited. A non-administrator cannot extend.
+- A revoked grant denies the next request. A session from one user never reaches another user's children.
+- A web request from another origin cannot change state.
+- The reader routes refuse a parent session and accept the administrator.
+
+### Owner Live Check
+
+Using a local sign-in page that is served only when switched on, like the homework demo:
+
+1. Sign in with a personal Google account and see the role and name from `GET /me`.
+2. Promote that account to administrator, extend its own session, and see the new expiry stop at the cap.
+3. Sign out and confirm the next request is refused.
+
+**Done when:** P2-08 passes, and the live check succeeds with a real Google account.
 
 ## 2.6 Web Client and APK
 

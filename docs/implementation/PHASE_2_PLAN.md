@@ -233,6 +233,8 @@ Using a local sign-in page that is served only when switched on, like the homewo
 
 **Done when:** P2-08 passes, and the live check succeeds with a real Google account.
 
+**Result so far:** on 2026-12-26 the owner created `al-safwa-signin`, published it to Production with only the three basic scopes, and created the Web client. The client ID is stored outside the repository. The Audience page shows a 100-user counter, but its text says the cap applies only to unapproved sensitive or restricted scopes; U-14 confirms this after real sign-ins. The public privacy policy now describes parent and staff sign-in. The code, the installs, and migration `0002` have not started.
+
 ## 2.6 Web Client and APK
 
 **Installs needing approval:** Node.js LTS and the React (via Vite) and Capacitor packages in `apps/client/`.

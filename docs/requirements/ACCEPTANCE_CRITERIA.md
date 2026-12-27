@@ -15,5 +15,6 @@
 | AC-09 | The administrator can upload the cleaned term student list, upload each class's invite link and class code, create family links with seats, review locked links, review mappings and invitations, and access the archive. The dashboard shows counts for frequently asked questions and generalized unusual questions with no source. |
 | AC-10 | Personal data is excluded from external model requests and question statistics. API keys stay on the server. Users can access only the current chat. |
 | AC-11 | Test a load representing 200 users in the first hour, including a concentrated burst. Record response time, errors, and sync timing before expanding the pilot. The latency threshold remains open. |
+| AC-12 | A family can write to the teacher of a child's subject and read the answer. A teacher finds only the conversations of their own subjects and sections. The detailed [rules](../implementation/PHASE_3_PLAN.md#36-teachers-and-messages) are open. |
 
 See the [summary workflow](../workflows/DAILY_AND_WEEKLY_SUMMARIES.md) and [invitation workflow](../workflows/ACCESS_AND_INVITATIONS.md) for details.

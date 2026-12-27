@@ -37,10 +37,18 @@ export function codeKey(prefix: "error" | "row", code: string | undefined, fallb
   return key in en ? (key as TextKey) : fallback;
 }
 
+const locales: Record<Language, string> = { ar: "ar-JO-u-nu-latn", en: "en-GB" };
+
+/** Format a moment in the school's time, wherever the reader is. */
+export function formatTime(language: Language, moment: string) {
+  return new Intl.DateTimeFormat(locales[language], {
+    weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit", timeZone: "Asia/Amman",
+  }).format(new Date(moment));
+}
+
 /** Format a calendar date such as 2026-12-27 without shifting it to another time zone. */
 export function formatDate(language: Language, day: string, withYear = false) {
-  const locale = language === "ar" ? "ar-JO-u-nu-latn" : "en-GB";
-  return new Intl.DateTimeFormat(locale, {
+  return new Intl.DateTimeFormat(locales[language], {
     day: "numeric", month: "long", timeZone: "UTC",
     ...(withYear ? { year: "numeric" } : { weekday: "long" }),
   }).format(new Date(`${day}T00:00:00Z`));

@@ -1,7 +1,7 @@
 """Build section-scoped homework and lesson answers from a local source of posts."""
 
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 from typing import Literal
 from zoneinfo import ZoneInfo
@@ -11,6 +11,7 @@ AMMAN = ZoneInfo("Asia/Amman")
 ORDINARY_DAYS = {6, 0, 1, 2}  # Sunday through Wednesday
 SCHOOL_DAYS = ORDINARY_DAYS | {3}  # Sunday through Thursday
 ONE_DAY = timedelta(days=1)
+Topic = Literal["homework", "lessons"]
 
 
 class HomeworkReadError(Exception):
@@ -27,17 +28,23 @@ class HomeworkAssignment:
 
 @dataclass(frozen=True)
 class HomeworkItem:
-    title: str
-    source_link: str
+    # A post may have only attachments, and only links to Classroom are kept.
+    title: str | None
+    source_link: str | None
     published_on: date
+    subject: str | None = None
 
 
 @dataclass(frozen=True)
 class HomeworkAnswer:
-    status: Literal["found", "empty", "unverified"]
+    # "partial" means that nothing was found, and only some of the subjects could be checked.
+    status: Literal["found", "empty", "partial", "unverified", "no_classes"]
     message: str
     assignments: list[HomeworkItem]
     summary_date: date
+    unverified_subjects: list[str] = field(default_factory=list)
+    # The checked subjects are complete up to this time.
+    updated_at: datetime | None = None
 
 
 def school_now() -> datetime:
@@ -63,7 +70,7 @@ def summary_window(now: datetime) -> tuple[date, datetime, datetime]:
 class HomeworkAnswers:
     parent_grants: Mapping[str, Mapping[str, str]]
     read_assignments: Callable[[str, datetime, datetime], list[HomeworkAssignment]]
-    topic: Literal["homework", "lessons"] = "homework"
+    topic: Topic = "homework"
 
     def answer_for(self, section_id: str) -> HomeworkAnswer:
         now = school_now()

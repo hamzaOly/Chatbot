@@ -26,7 +26,7 @@ The schedule is flexible. Each transition requires the owner's approval. Source 
 
 The [phase 3 plan](PHASE_3_PLAN.md) has the milestones and rules.
 
-- **Goal and scope:** Implement the term student list, class invite links and codes, family links with seats, child verification by four-part name, guided Classroom enrollment, and staff grants.
+- **Goal and scope:** Implement the term student list, class invite links and codes, family links with seats, child verification by four-part name, guided Classroom enrollment, staff grants, and messages between families and teachers.
 - **Files and components:** Admin interface in `apps/client/` and authorization, family link, onboarding, and import code in `apps/api/`.
 - **Prerequisites:** Approved Excel template, update and duplicate policy, retention policy, and answers to the open questions in [Sign-in and Invitations](../workflows/ACCESS_AND_INVITATIONS.md#open-questions).
 - **Steps:** Validate the term student list import, store class invite links and codes, create family links with seats, verify children by name, and build the guided enrollment conversation with the class code fallback.
@@ -34,6 +34,8 @@ The [phase 3 plan](PHASE_3_PLAN.md) has the milestones and rules.
 - **Risks and approval:** Conflicting records, incorrect invite use, and stale access. Approve the behavior before enabling section content.
 
 ## 4. Lessons, Homework, and Summaries
+
+The [phase 4 plan](PHASE_4_PLAN.md) has the milestones and rules.
 
 - **Goal and scope:** Synchronize courses and deliver section-based answers, daily and weekly summaries, and the archive.
 - **Files and components:** Classroom jobs and summary rules in `apps/api/`, plus chat, mappings, and archive in `apps/client/`.

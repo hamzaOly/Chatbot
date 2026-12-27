@@ -1,4 +1,4 @@
-"""Delete student lists, families, class links, accounts, and audit events whose retention period is over."""
+"""Delete Classroom posts, student lists, families, class links, accounts, and audit events when they are due."""
 
 import argparse
 from collections.abc import Callable, Sequence
@@ -7,12 +7,12 @@ from datetime import UTC, datetime, timedelta
 from sys import stdout
 from typing import TextIO
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
 from .auth import AMMAN
 from .db import make_engine, make_session_factory
-from .models import AppUser, AuditEvent, ClassInvite, Family, Student, Term
+from .models import AppUser, AuditEvent, ClassInvite, ClassPost, Family, Student, Term
 
 
 # The periods promised in docs/security/PRIVACY_POLICY_DRAFT.md. Change both together.
@@ -32,6 +32,7 @@ class Due:
     accounts: int
     audit_events: int
     class_links: int = 0
+    class_posts: int = 0
 
 
 @dataclass
@@ -77,6 +78,15 @@ class Retention:
                 delete(model).where(*conditions).execution_options(synchronize_session=False)
             ).rowcount
 
+        # Posts are kept only for the running term. A class without them has not been read.
+        ended = select(ClassInvite.id).join(Term, Term.id == ClassInvite.term_id).where(
+            or_(~Term.is_current, Term.ends_on < now.astimezone(AMMAN).date()))
+        posts = remove(ClassPost, ClassPost.class_invite_id.in_(ended))
+        session.execute(
+            update(ClassInvite).where(ClassInvite.id.in_(ended)).values(read_at=None)
+            .execution_options(synchronize_session=False)
+        )
+
         # Members, confirmed children, enrollment progress, and sessions are deleted with their family, student, or account.
         return Due(
             families=remove(Family, Family.id.in_(families)),
@@ -87,6 +97,7 @@ class Retention:
             ),
             audit_events=remove(AuditEvent, AuditEvent.created_at < now - AUDIT_EVENT),
             class_links=remove(ClassInvite, ClassInvite.term_id.in_(terms)),
+            class_posts=posts,
         )
 
 
@@ -107,7 +118,7 @@ def main(
     due = retention.preview()
     say(f"Due for deletion: {due.students} students, {due.families} families, "
         f"{due.accounts} accounts, {due.audit_events} audit events, "
-        f"{due.class_links} class links.")
+        f"{due.class_links} class links, {due.class_posts} Classroom posts.")
     if args.command == "check" or not any(asdict(due).values()):
         say("Nothing was deleted.")
         return 0

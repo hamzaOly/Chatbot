@@ -9,7 +9,7 @@ The React chat for parents. Arabic is the default language, and English is one c
 | [src/Chat.tsx](src/Chat.tsx) | The conversation: child selection, quick questions, typed questions, and answers. |
 | [src/understand.ts](src/understand.ts) | Keyword rules that find the topic and the child in a typed question. |
 | [src/Invitation.tsx](src/Invitation.tsx) | The family invitation: type a child's full name and see who is confirmed. |
-| [src/Admin.tsx](src/Admin.tsx), [src/adminApi.ts](src/adminApi.ts) | The administrator's dashboard: term, student list, siblings by father's name, families, class links, and account deletion. |
+| [src/Admin.tsx](src/Admin.tsx), [src/adminApi.ts](src/adminApi.ts) | The administrator's dashboard: term, student list, siblings by father's name, families, class links, the last read of posts, and account deletion. |
 | [src/Enrollment.tsx](src/Enrollment.tsx) | Joining a child's Classroom classes, one subject at a time. |
 | [src/invite.ts](src/invite.ts) | Takes the invitation out of the address and keeps it for this tab only. |
 | [src/api.ts](src/api.ts) | Calls to the backend. The session stays in an HTTP-only cookie. |
@@ -18,7 +18,7 @@ The React chat for parents. Arabic is the default language, and English is one c
 | [src/locales/](src/locales/) | Interface text and recognized words. `ar.json` is the only repository file that contains Arabic. |
 | [src/App.test.tsx](src/App.test.tsx), [src/Invitation.test.tsx](src/Invitation.test.tsx), [src/Admin.test.tsx](src/Admin.test.tsx) | Tests with simulated server and Google replies. |
 
-The chat answers two questions: what a child studied, and what the homework is. It has no language model. Keyword rules read typed text inside the browser, and the text is never sent to the server. A child is found by full name or first name, and a name alone selects the child and asks for the topic. Answers are built from the status and date that the server returns.
+The chat answers two questions: what a child studied, and what the homework is. It has no language model. Keyword rules read typed text inside the browser, and the text is never sent to the server. A child is found by full name or first name, and a name alone selects the child and asks for the topic. Answers are built from the posts, status, and dates that the server returns. They list posts by subject, name the subjects that could not be checked, and show the time of the last update.
 
 ## Build and Test
 
@@ -33,7 +33,7 @@ npm run build
 
 ## Run Locally
 
-This uses real Google sign-in and the families in the local database, with synthetic posts. Import a list of invented students and [create a family link](../api/README.md#manage-family-links) first. An account without a family sees no children. Sections take turns between three synthetic results: homework and a lesson, a lesson without homework, and a check that fails.
+This uses real Google sign-in and the families and posts in the local database. Import a list of invented students and [create a family link](../api/README.md#manage-family-links) first. An account without a family sees no children. To fill in lessons and homework, import invented class links and run the [trial read](../api/README.md#try-it-without-google) shortly before asking.
 
 Build the client first, then run from `apps/api`:
 

@@ -1,4 +1,4 @@
-"""Tables for reader accounts, sync measurements, users, sessions, families, and the audit trail."""
+"""Tables for reader accounts, sync runs, users, sessions, families, classes, their posts, and the audit trail."""
 
 from datetime import date, datetime
 from typing import Any
@@ -61,12 +61,14 @@ class SyncRun(Base):
 
     __tablename__ = "sync_run"
     __table_args__ = (
+        CheckConstraint("kind IN ('measurement', 'posts')", name="kind_values"),
         CheckConstraint(
             "status IN ('running', 'succeeded', 'partial', 'failed')", name="status_values"
         ),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    kind: Mapped[str] = mapped_column(String(16), server_default=text("'measurement'"))
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     status: Mapped[str] = mapped_column(String(16))
@@ -256,9 +258,33 @@ class ClassInvite(Base):
     position: Mapped[int] = mapped_column(Integer)
     encrypted_link: Mapped[bytes] = mapped_column(LargeBinary)
     encrypted_code: Mapped[bytes] = mapped_column(LargeBinary)
+    # When the last complete read of the class's posts started. Empty until the first one.
+    read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     def __repr__(self) -> str:
         return f"ClassInvite(id={self.id!r}, section_id={self.section_id!r})"
+
+
+class ClassPost(Base):
+    """A post published to a whole class. It keeps only what an answer shows."""
+
+    __tablename__ = "class_post"
+    __table_args__ = (
+        CheckConstraint("kind IN ('announcement', 'coursework', 'material')", name="kind_values"),
+        CheckConstraint("topic IN ('homework', 'lessons')", name="topic_values"),
+    )
+
+    class_invite_id: Mapped[int] = mapped_column(
+        ForeignKey("class_invite.id", ondelete="CASCADE"), primary_key=True
+    )
+    kind: Mapped[str] = mapped_column(String(16), primary_key=True)
+    # Google's ID, which is unique only within one course and kind.
+    post_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    topic: Mapped[str] = mapped_column(String(16))
+    title: Mapped[str | None] = mapped_column(Text)
+    link: Mapped[str | None] = mapped_column(Text)
+    # Decided when the post is first seen. A later edit does not move it to another day.
+    published_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
 class Enrollment(Base):

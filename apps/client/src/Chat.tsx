@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api, ApiError, type Child, type Topic, type TopicAnswer } from "./api";
 import { Enrollment } from "./Enrollment";
-import { formatDate, type Language, type TextKey } from "./i18n";
+import { formatDate, formatTime, type Language, type TextKey } from "./i18n";
 import { firstName, understand, type SmallTalk } from "./understand";
 
 type Result = TopicAnswer | "connectionError" | "childUnavailable";
@@ -22,11 +22,13 @@ interface Props {
 const TOPIC_TEXT = {
   homework: {
     ask: "askHomework", question: "questionHomework",
-    found: "foundHomework", empty: "emptyHomework", unverified: "unverifiedHomework",
+    found: "foundHomework", empty: "emptyHomework", partial: "partialHomework", unverified: "unverifiedHomework",
+    no_classes: "noClasses",
   },
   lessons: {
     ask: "askLessons", question: "questionLessons",
-    found: "foundLessons", empty: "emptyLessons", unverified: "unverifiedLessons",
+    found: "foundLessons", empty: "emptyLessons", partial: "partialLessons", unverified: "unverifiedLessons",
+    no_classes: "noClasses",
   },
 } as const satisfies Record<Topic, Record<string, TextKey>>;
 
@@ -121,21 +123,30 @@ export function Chat({ children, enrollFirst, language, t, onSessionEnded }: Pro
     if (result === null) return <p>{t("checking")}</p>;
     if (typeof result === "string") return <p>{t(result, { name })}</p>;
     const date = formatDate(language, result.summary_date);
+    // When no subject could be checked, the first line already says so.
+    const unchecked = result.status === "unverified" ? [] : result.unverified_subjects;
     return (
       <>
         <p>{t(TOPIC_TEXT[topic][result.status], { name, date })}</p>
         {result.assignments.length > 0 && (
           <ul>
-            {result.assignments.map((item, index) => (
-              <li key={index}>
-                <a href={safeLink(item.source_link)} target="_blank" rel="noopener noreferrer" dir="auto">
-                  {item.title}
-                </a>
-                <small>{t("publishedOn", { date: formatDate(language, item.published_on) })}</small>
-              </li>
-            ))}
+            {result.assignments.map((item, index) => {
+              const link = item.source_link ? safeLink(item.source_link) : undefined;
+              const title = item.title ?? t("untitledPost");
+              return (
+                <li key={index}>
+                  <strong><bdi>{item.subject}</bdi>:</strong>{" "}
+                  {link
+                    ? <a href={link} target="_blank" rel="noopener noreferrer" dir="auto">{title}</a>
+                    : <span dir="auto">{title}</span>}
+                  <small>{t("publishedOn", { date: formatDate(language, item.published_on) })}</small>
+                </li>
+              );
+            })}
           </ul>
         )}
+        {unchecked.length > 0 && <p>{t("notChecked", { subjects: unchecked.join(t("listSeparator")) })}</p>}
+        {result.updated_at && <p><small>{t("updatedAt", { time: formatTime(language, result.updated_at) })}</small></p>}
       </>
     );
   }

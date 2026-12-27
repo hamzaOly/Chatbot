@@ -18,6 +18,7 @@ HEADERS = {"Authorization": "Bearer fake-parent-a"}
 ASSIGNMENT = HomeworkAssignment(
     "section-a", "Practice fractions", "https://example.invalid/homework/fractions", MONDAY
 )
+LISTED = {"title": ASSIGNMENT.title, "source_link": ASSIGNMENT.source_link, "published_on": "2026-12-21", "subject": None}
 OTHER_SECTION = HomeworkAssignment(
     "section-b", "Practice decimals", "https://example.invalid/homework/decimals", MONDAY
 )
@@ -43,10 +44,7 @@ class HomeworkAnswerTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.headers["Cache-Control"], "no-store")
         self.assertEqual(response.json()["status"], "found")
-        self.assertEqual(
-            response.json()["assignments"],
-            [{"title": ASSIGNMENT.title, "source_link": ASSIGNMENT.source_link, "published_on": "2026-12-21"}],
-        )
+        self.assertEqual(response.json()["assignments"], [LISTED])
         self.read_assignments.assert_called_once_with("section-a", *MONDAY_WINDOW)
 
     def test_successful_empty_read_reports_no_published_homework(self):
@@ -60,6 +58,8 @@ class HomeworkAnswerTests(unittest.TestCase):
                 "message": "No published homework was found for this section for 2026-12-21.",
                 "summary_date": "2026-12-21",
                 "assignments": [],
+                "unverified_subjects": [],
+                "updated_at": None,
             },
         )
 
@@ -75,6 +75,8 @@ class HomeworkAnswerTests(unittest.TestCase):
                 "message": "Homework could not be verified.",
                 "summary_date": "2026-12-21",
                 "assignments": [],
+                "unverified_subjects": [],
+                "updated_at": None,
             },
         )
 
@@ -83,10 +85,7 @@ class HomeworkAnswerTests(unittest.TestCase):
         response = self.client.get(PATH, headers=HEADERS)
 
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(
-            response.json()["assignments"],
-            [{"title": ASSIGNMENT.title, "source_link": ASSIGNMENT.source_link, "published_on": "2026-12-21"}],
-        )
+        self.assertEqual(response.json()["assignments"], [LISTED])
         self.assertNotIn(OTHER_SECTION.title, response.text)
         self.assertNotIn(OTHER_SECTION.source_link, response.text)
         self.read_assignments.assert_called_once_with("section-a", *MONDAY_WINDOW)

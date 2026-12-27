@@ -5,27 +5,32 @@ This folder holds the FastAPI backend and the phase one feasibility tools. Every
 | File | Purpose |
 |---|---|
 | [app/classroom.py](app/classroom.py) | Fetches all pages and normalizes the three Classroom post types for one course. |
-| [app/main.py](app/main.py) | Registers the Classroom probe and homework answer endpoints when configured. |
+| [app/main.py](app/main.py) | Registers the Classroom probe, and the homework and lesson answers, when configured. |
 | [app/classroom_probe.py](app/classroom_probe.py) | Reuses the reader to check one course per school account and report counts locally. |
 | [app/classroom_inventory.py](app/classroom_inventory.py) | Exports a local CSV of visible courses across up to four accounts for mapping review. |
 | [app/drive_probe.py](app/drive_probe.py) | Reads text from a Google Doc or text-based PDF in one approved Drive folder. |
-| [app/homework.py](app/homework.py) | Defines the assignment source contract and builds answers for the authorized section. |
+| [app/homework.py](app/homework.py) | Defines the summary period and the reply format, and builds the first demo's answers. |
+| [app/posts.py](app/posts.py) | Answers homework and lesson questions from the stored posts, and knows which classes missed their latest read. |
+| [app/sync.py](app/sync.py) | Reads the published posts of the linked classes from Classroom and stores them. |
+| [app/sync_demo.py](app/sync_demo.py) | Runs the same read on invented classes from a JSON file, without contacting Google. |
 | [app/homework_demo.py](app/homework_demo.py) | Opt-in local app with three synthetic homework scenarios. |
 | [app/homework_demo.html](app/homework_demo.html) | Demo page that fetches and displays the homework answer. |
-| [app/client_demo.py](app/client_demo.py) | Opt-in local app that serves the built [web client](../client/README.md) with real sign-in and families, and synthetic posts. |
+| [app/client_demo.py](app/client_demo.py) | Opt-in local app that serves the built [web client](../client/README.md) with real sign-in, families, and stored posts. |
 | [app/db.py](app/db.py) | Creates the database engine from `DATABASE_URL` and hides bound values from logs. |
-| [app/models.py](app/models.py) | Defines the reader, sync, user, session, nonce, audit, term, section, student, and family tables. |
+| [app/models.py](app/models.py) | Defines the reader, sync, user, session, nonce, audit, term, section, student, family, class, enrollment, and post tables. |
 | [app/crypto.py](app/crypto.py) | Encrypts OAuth secrets before storage and creates the owner-only key file. |
-| [alembic/](alembic/) | Database migrations. [0001_reader_accounts.py](alembic/versions/0001_reader_accounts.py) creates the reader, OAuth state, and sync tables. [0002_sign_in_and_sessions.py](alembic/versions/0002_sign_in_and_sessions.py) creates the user, session, sign-in nonce, and audit tables. [0003_students_and_families.py](alembic/versions/0003_students_and_families.py) creates the term, section, student, and family tables. |
+| [alembic/](alembic/) | Database migrations. [0001_reader_accounts.py](alembic/versions/0001_reader_accounts.py) creates the reader, OAuth state, and sync tables. [0002_sign_in_and_sessions.py](alembic/versions/0002_sign_in_and_sessions.py) creates the user, session, sign-in nonce, and audit tables. [0003_students_and_families.py](alembic/versions/0003_students_and_families.py) creates the term, section, student, and family tables. [0004_class_invites_and_enrollment.py](alembic/versions/0004_class_invites_and_enrollment.py) creates the class link and enrollment tables. [0005_class_posts.py](alembic/versions/0005_class_posts.py) creates the post table. |
 | [app/google_oauth.py](app/google_oauth.py) | Reads the Web client file, builds the consent URL with PKCE, checks scopes and identity, and calls Google's token and revoke endpoints. |
 | [app/reader_accounts.py](app/reader_accounts.py) | Links each reader account once, stores its encrypted refresh token, refreshes access tokens, and serves the local admin routes. |
+| [app/classes.py](app/classes.py) | Imports class links and codes from Excel, and keeps each family's enrollment progress. |
 | [app/class_file.py](app/class_file.py) | Prepares the class links Excel file from the linked accounts for review. |
 | [app/sync_measure.py](app/sync_measure.py) | Measures one read-only pass over every active course of the linked accounts and stores counts only in `sync_run`. |
 | [app/auth.py](app/auth.py) | Verifies Google sign-in, issues and checks the assistant's sessions, and serves the sign-in and session administration routes. |
 | [app/names.py](app/names.py) | Unifies spelling variants of student names and turns a name into a keyed hash. |
 | [app/student_list.py](app/student_list.py) | Sets the current term and imports its student list from Excel, for the dashboard and a local command. |
 | [app/families.py](app/families.py) | Family invitation links: the joining rules, their routes, and administration for the dashboard and a local command. |
-| [app/admin.py](app/admin.py) | Administrator routes for the term, the student list, and families. |
+| [app/admin.py](app/admin.py) | Administrator routes for the term, the student list, families, class links, and the last read of posts. |
+| [app/retention.py](app/retention.py) | Local command that deletes records whose retention period is over. |
 | [app/users.py](app/users.py) | Local command that lists signed-in users with masked emails and makes one the administrator. |
 | [app/signin_demo.html](app/signin_demo.html) | Opt-in local page for checking Google sign-in and session extensions. |
 | [tests/](tests/) | Synthetic tests for every module above. [tests/fixtures/demo-notice.pdf](tests/fixtures/demo-notice.pdf) is a one-page synthetic PDF. |
@@ -70,7 +75,7 @@ Sign-in is on when `SIGNIN_CLIENT_ID` holds the Web client ID of the sign-in pro
 | `POST /auth/sign-out` | Signed in | Ends the current session. |
 | `GET /me` | Signed in | Role, name, and session expiry. |
 | `GET /children` | Signed in | ID and full name of each child confirmed in the user's family in the running term. |
-| `GET /children/{id}/lessons` | Signed in | Published lessons for a child in the user's current grants, with the same reply format as homework. |
+| `GET /children/{id}/homework` and `/lessons` | Signed in | Published posts of a confirmed child's section, by subject, with the time of the last update and the subjects that could not be checked. |
 | `POST /family/invitation` | Signed in | What an invitation link needs next. Children's names appear only to a member. |
 | `POST /family/name` | Signed in | Joins the family or adds a child by full name. |
 | `GET /admin/sessions` | Administrator | Active sessions with masked emails. |
@@ -78,7 +83,7 @@ Sign-in is on when `SIGNIN_CLIENT_ID` holds the Web client ID of the sign-in pro
 | `POST /admin/users/{id}/revoke-sessions` | Administrator | Ends all of a user's sessions. |
 | `POST /admin/users/{id}/disable` | Administrator | Disables the user and ends their sessions. |
 
-The dashboard routes are `/admin/term`, `/admin/students/check`, `/admin/students/import`, `/admin/students/find`, and those under `/admin/families`. All need the administrator. An Excel file is sent as the raw request body and is never stored. A refusal has status 409 and a short code instead of a message.
+The dashboard routes are `/admin/term`, `/admin/students/check`, `/admin/students/import`, `/admin/students/find`, `/admin/last-read`, and those under `/admin/classes` and `/admin/families`. All need the administrator. An Excel file is sent as the raw request body and is never stored. A refusal has status 409 and a short code instead of a message.
 
 Parent sessions last 120 days and administrator and staff sessions 12 hours. A web request that changes state with the session cookie must come from an origin in `SIGNIN_ORIGINS`, which defaults to `http://localhost:8000`.
 
@@ -151,6 +156,38 @@ ADMIN_SETUP_KEY="$(cat ~/.config/al-safwa/admin-setup.key)" DATABASE_URL="postgr
 
 The file holds class names and join codes. Keep it out of Git and messages, and delete it after the upload.
 
+## Read and Store Classroom Posts
+
+The chat answers from posts stored in the database, never from Google directly. The read needs migration `0005` and the [class links](#import-class-links), because a link decides the section and subject of a class. Posts of other courses are never requested. The [phase 4 plan](../../docs/implementation/PHASE_4_PLAN.md) has the rules.
+
+Reading the school's real posts needs the owner's approval first. Run from `apps/api`:
+
+```bash
+ADMIN_SETUP_KEY="$(cat ~/.config/al-safwa/admin-setup.key)" DATABASE_URL="postgresql+psycopg:///al_safwa_dev" \
+  "$venv_dir/bin/python" -m app.sync
+```
+
+The command prints counts only. The exit code is 0 when every linked class was read, 1 when some were not, and 2 when nothing could start. A class that cannot be read keeps its stored posts. Until the read runs on a schedule, answers say that they could not be checked 30 minutes after a missed read time: 14:30 and 18:05 Sunday through Thursday, and 08:30 Monday through Friday.
+
+### Try it without Google
+
+`app.sync_demo` runs the same read on invented classes. The JSON file uses Google's names, and only the title or text of a post is required:
+
+```json
+{"courses": [{
+  "name": "Mathematics 5 B", "alternateLink": "https://classroom.google.com/c/FAKE501",
+  "announcements": [{"text": "Today we studied fractions."}],
+  "courseWork": [{"title": "Exercises 1 to 4"}],
+  "courseWorkMaterial": [{"title": "Fractions worksheet"}]
+}]}
+```
+
+```bash
+DATABASE_URL="postgresql+psycopg:///al_safwa_dev" "$venv_dir/bin/python" -m app.sync_demo ~/classroom-fake.json
+```
+
+The class links must hold the same course links. A post without `creationTime` appears in the answers shown at that moment. Running the same file on another day publishes its posts again. Add `"creationTime": "2027-02-01T19:00:00+03:00"` to try a post published after 18:00. Post links in the answers are invented and open no real post.
+
 ## Manage Family Links
 
 The [dashboard](../client/README.md) does the same work as these commands, and can also remove a child confirmed by mistake.
@@ -187,6 +224,7 @@ Run from `apps/api` with `DATABASE_URL` set. `check` deletes nothing. `delete` s
 | Student list, its families, and class links | 120 days after the term ends, or when every family has moved to a later term. |
 | Account | 365 days after its last Google sign-in. |
 | Audit event | 365 days after it was recorded. |
+| Classroom posts | When their term has ended or another term is current. |
 
 Nothing runs on a schedule yet. To delete one account on request, use the [dashboard](../client/README.md).
 
@@ -250,7 +288,7 @@ Set all three variables in the server process environment to enable the endpoint
 
 From `apps/api`, `"$venv_dir/bin/python" -m uvicorn app.main:app --host 127.0.0.1` starts a local server. The endpoint is `GET /internal/classroom/posts`.
 
-The reader keeps `creationTime`, `scheduledTime`, and `updateTime` separate. Verify which field represents publication on live posts before applying the 18:00 summary cutoff. OAuth renewal, synchronization across all four accounts, and section mappings are future work.
+The reader keeps `creationTime`, `scheduledTime`, and `updateTime` separate. This probe predates the [stored posts](#read-and-store-classroom-posts), which decide the publication time.
 
 ## Check Multiple Accounts Locally
 
@@ -280,6 +318,8 @@ PYTHONPATH=apps/api .venv/bin/python -B -m unittest discover -s apps/api/tests -
 Live Drive authorization, shared drive folders, and scanned PDFs remain unverified.
 
 ## Local Homework Answers
+
+This is the first version of the answers, kept for its demo. With families, the answers come from the [stored posts](#read-and-store-classroom-posts) and use the same summary period.
 
 `GET /children/{child_id}/homework` is available when a local caller builds the app with `create_app(homework=...)` and supplies a `HomeworkAnswers` instance with synthetic data. The bearer token identifies a synthetic parent. The server resolves the selected child's section from that parent's configured grants before reading assignments. The default server leaves this route disabled.
 

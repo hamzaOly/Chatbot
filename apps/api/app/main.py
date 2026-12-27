@@ -1,4 +1,4 @@
-"""FastAPI entry point for sign-in, family links, reader account linking, the Classroom probe, and homework answers."""
+"""FastAPI entry point for sign-in, families, reader accounts, the Classroom probe, and lesson and homework answers."""
 
 import os
 from collections.abc import Mapping
@@ -15,6 +15,7 @@ from .classes import Classes, classes_router
 from .classroom import ClassroomPost, ClassroomReadError, ClassroomReader
 from .families import Families, FamilyGrants, families_for, family_router
 from .homework import HomeworkAnswer, HomeworkAnswers
+from .posts import StoredPosts
 from .reader_accounts import ReaderLinking, reader_account_router, reader_linking_from_environment
 
 
@@ -79,7 +80,7 @@ def create_app(
             return ClassroomPosts(course_id=reader.course_id, posts=posts)
 
     def answer_for_child(
-        source: HomeworkAnswers, children: Mapping[str, str], child_id: str, response: Response,
+        source: HomeworkAnswers | StoredPosts, children: Mapping[str, str], child_id: str, response: Response,
     ) -> HomeworkAnswer:
         section_id = children.get(child_id)
         if section_id is None:
@@ -107,7 +108,7 @@ def create_app(
                 return [Child(*item) for item in families.child_names(user.user_id).items()]
             return [Child(child_id, child_id) for child_id in grants.get(str(user.user_id), {})]
 
-        def add_topic(path: str, source: HomeworkAnswers) -> None:
+        def add_topic(path: str, source: HomeworkAnswers | StoredPosts) -> None:
             # Lessons and homework use the same grants, so access cannot differ between them.
             @app.get(f"/children/{{child_id}}/{path}")
             def signed_in_child_answer(
@@ -118,6 +119,8 @@ def create_app(
                 return answer_for_child(source, grants.get(str(user.user_id), {}), child_id, response)
 
         for path, source in (("homework", homework), ("lessons", lessons)):
+            if source is None and families is not None:
+                source = StoredPosts(families, path)
             if source is not None:
                 add_topic(path, source)
 

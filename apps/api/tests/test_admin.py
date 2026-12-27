@@ -55,7 +55,7 @@ class AdminRouteTests(AdminCase):
             ("POST", "/families/carry-over"), ("POST", "/families/1/link"), ("POST", "/families/1/unlock"),
             ("POST", "/families/1/seats"), ("POST", "/families/1/children"),
             ("POST", "/families/1/children/1/remove"), ("POST", "/families/1/members/1/remove"),
-            ("POST", "/fathers/find"), ("GET", "/classes"), ("POST", "/classes/check"),
+            ("POST", "/fathers/find"), ("GET", "/classes"), ("GET", "/last-read"), ("POST", "/classes/check"),
             ("POST", "/classes/import"), ("POST", "/accounts/find"), ("POST", "/accounts/1/delete"),
         ]
         for method, path in paths:

@@ -10,8 +10,8 @@ from sqlalchemy.exc import IntegrityError
 from app.crypto import TokenCipher
 from app.db import Base
 from app.models import (
-    AppUser, AuditEvent, Family, FamilyChild, FamilyMember, OAuthState, ReaderAccount, Section, Student,
-    SyncRun, Term, UserSession,
+    AppUser, AuditEvent, ClassInvite, ClassPost, Family, FamilyChild, FamilyMember, OAuthState, ReaderAccount,
+    Section, Student, SyncRun, Term, UserSession,
 )
 from db_support import TABLES, MigratedDatabaseCase
 
@@ -52,6 +52,16 @@ def family(family_id=1, seats=2, link_hash=None):
     return Family(id=family_id, term_id=1, seats=seats, link_hash=link_hash)
 
 
+def class_invite():
+    return ClassInvite(id=1, term_id=1, section_id=1, subject="Math", subject_key="math", position=0,
+                       encrypted_link=b"fake", encrypted_code=b"fake")
+
+
+def class_post(kind="coursework", topic="homework", class_invite_id=1):
+    return ClassPost(class_invite_id=class_invite_id, kind=kind, post_id="1", topic=topic,
+                     published_at=datetime.now(UTC))
+
+
 class DatabaseTests(MigratedDatabaseCase):
     def test_migration_matches_the_models(self):
         with self.engine.connect() as connection:
@@ -87,6 +97,11 @@ class DatabaseTests(MigratedDatabaseCase):
                            encrypted_code_verifier=b"fake", expires_at=expires)
             ],
             "unknown sync status": [SyncRun(status="done")],
+            "unknown sync kind": [SyncRun(status="running", kind="other")],
+            "unknown post kind": [school(), [class_invite()], class_post(kind="quiz")],
+            "unknown post topic": [school(), [class_invite()], class_post(topic="other")],
+            "post of a missing class": [class_post(class_invite_id=999)],
+            "same post twice": [school(), [class_invite()], [class_post()], class_post()],
             "unknown user role": [user(role="owner")],
             "unknown user status": [user(status="locked")],
             "duplicate signed-in Google account": [user(), user(user_id=2)],

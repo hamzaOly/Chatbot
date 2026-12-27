@@ -1,11 +1,16 @@
 export interface User { user_id: number; role: string; name: string | null }
 export interface Child { child_id: string; name: string }
-export interface HomeworkItem { title: string; source_link: string; published_on: string }
+export interface HomeworkItem {
+  subject: string; title: string | null; source_link: string | null; published_on: string;
+}
 export type Topic = "homework" | "lessons";
 export interface TopicAnswer {
-  status: "found" | "empty" | "unverified";
+  /** "partial" found nothing, and could check only some of the subjects. */
+  status: "found" | "empty" | "partial" | "unverified" | "no_classes";
   assignments: HomeworkItem[];
   summary_date: string;
+  unverified_subjects: string[];
+  updated_at: string | null;
 }
 
 export type Progress = "joined" | "skipped";

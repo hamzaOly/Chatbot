@@ -13,6 +13,7 @@ from app.client_demo import app_from_environment, create_client_demo
 from app.crypto import TokenCipher
 from app.families import Families
 from app.main import create_app
+from app.models import ClassInvite, Student
 from app.names import NameIndex
 from app.student_list import ListedStudent, StudentLists
 from db_support import MigratedDatabaseCase
@@ -70,34 +71,23 @@ class ClientDemoTests(MigratedDatabaseCase):
         self.assertEqual((reply.status_code, reply.headers["location"]), (307, "http://localhost:8000/"))
         self.assertEqual(self.client.get("http://127.0.0.1:8000/client-config").status_code, 200)
 
-    def test_lessons_need_sign_in_and_link_to_their_source(self):
-        self.assertEqual(self.client.get("/children/1/lessons").status_code, 401)
-        ids = self.join()
-        for child, status in [("maya", "found"), ("omar", "found"), ("lina", "unverified")]:
-            answer = self.client.get(f"/children/{ids[child]}/lessons").json()
-            self.assertEqual(answer["status"], status)
-            self.assertIn("essons", answer["message"])
-            for item in answer["assignments"]:
-                self.assertIn(item["title"], self.client.get(item["source_link"]).text)
-        self.assertEqual(self.client.get("/children/unknown/lessons").status_code, 404)
-        self.assertEqual(self.client.get("/sources/lesson-unknown").status_code, 404)
-
-    def test_children_and_homework_need_sign_in_and_cover_three_outcomes(self):
-        self.assertEqual(self.client.get("/children").status_code, 401)
-        self.assertEqual(self.client.get("/children/1/homework").status_code, 401)
+    def test_answers_need_sign_in_and_come_from_the_stored_posts(self):
+        for path in ("/children", "/children/1/homework", "/children/1/lessons"):
+            self.assertEqual(self.client.get(path).status_code, 401)
         self.sign_in()
         self.assertEqual(self.client.get("/children").json(), [])
         self.assertEqual(self.client.get("/children/1/homework").status_code, 404)
 
-        self.join()
-        children = self.client.get("/children").json()
-        self.assertEqual([child["name"] for child in children], CHILDREN)
-        for child, status in zip(children, ["found", "empty", "unverified"], strict=True):
-            answer = self.client.get(f"/children/{child['child_id']}/homework").json()
-            self.assertEqual(answer["status"], status)
-            for item in answer["assignments"]:
-                self.assertIn(item["title"], self.client.get(item["source_link"]).text)
-        self.assertEqual(self.client.get("/children/unknown/homework").status_code, 404)
+        ids = self.join()
+        self.assertEqual([child["name"] for child in self.client.get("/children").json()], CHILDREN)
+        with self.sessions.begin() as session:
+            section_id = session.get(Student, int(ids["maya"])).section_id
+            session.add(ClassInvite(term_id=1, section_id=section_id, subject="Math", subject_key="math", position=0,
+                                    encrypted_link=b"fake", encrypted_code=b"fake"))
+        for topic in ("homework", "lessons"):
+            for child, status in (("maya", "unverified"), ("omar", "no_classes")):
+                self.assertEqual(self.client.get(f"/children/{ids[child]}/{topic}").json()["status"], status)
+            self.assertEqual(self.client.get(f"/children/unknown/{topic}").status_code, 404)
 
 
 class ClientDemoSetupTests(TestCase):

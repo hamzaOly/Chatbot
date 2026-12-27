@@ -4,7 +4,7 @@ import re
 from collections import defaultdict
 from dataclasses import asdict, dataclass, field
 from typing import Any, Literal
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel
@@ -15,8 +15,9 @@ from sqlalchemy.orm import Session
 
 from .auth import NO_STORE, Auth, SignedInUser
 from .families import Families
-from .models import AuditEvent, ClassInvite, Enrollment, FamilyChild, Section, Student, Term
+from .models import AuditEvent, ClassInvite, ClassPost, Enrollment, FamilyChild, Section, Student, Term
 from .names import normalize
+from .posts import last_due_read
 from .student_list import (
     MAX_SECTION_LENGTH, RowProblem, StudentListError, cell_text, check_rows, parse_class, parse_grade, section_order,
 )
@@ -66,6 +67,8 @@ class ClassInfo:
     subject: str
     joined: int
     skipped_families: list[int]
+    # Its posts were not read at the latest scheduled time.
+    outdated: bool
 
 
 @dataclass(frozen=True)
@@ -77,12 +80,17 @@ class ChildClass:
     code: str = field(repr=False)
 
 
+def course_key(link: str) -> str:
+    """The part of a class link that names the course. It stays when only the class code changes."""
+    return unquote(urlsplit(link).path.removeprefix("/c/").partition("/")[0]).rstrip("=")
+
+
 def _link_problem(link: str, code: str) -> str | None:
     try:
         url = urlsplit(link)
         valid = (
             url.scheme == "https" and url.netloc == "classroom.google.com"
-            and url.path.startswith("/c/") and len(link) <= MAX_LINK_LENGTH
+            and url.path.startswith("/c/") and bool(course_key(link)) and len(link) <= MAX_LINK_LENGTH
         )
     except ValueError:
         valid = False
@@ -230,6 +238,10 @@ class Classes:
                 # A corrected link is offered again to families that skipped the class.
                 session.execute(delete(Enrollment).where(
                     Enrollment.class_invite_id == invite.id, Enrollment.status == "skipped"))
+                if course_key(self._ways_to_join(invite)[0]) != course_key(item.link):
+                    # The stored posts belong to another course.
+                    session.execute(delete(ClassPost).where(ClassPost.class_invite_id == invite.id))
+                    invite.read_at = None
             invite.subject, invite.position = item.subject, position
             invite.encrypted_link = self.cipher.encrypt(item.link)
             invite.encrypted_code = self.cipher.encrypt(item.code)
@@ -259,8 +271,12 @@ class Classes:
                 .join(Term, Term.id == ClassInvite.term_id).where(Term.is_current)
             ).all()
         rows.sort(key=lambda row: (section_order((row[1].grade, row[1].name_key)), row[0].position))
+        due = last_due_read(self.families.clock())
         return [
-            ClassInfo(item.id, section.grade, section.name, item.subject, joined[item.id], sorted(skipped[item.id]))
+            ClassInfo(
+                item.id, section.grade, section.name, item.subject, joined[item.id], sorted(skipped[item.id]),
+                item.read_at is None or item.read_at < due,
+            )
             for item, section in rows
         ]
 

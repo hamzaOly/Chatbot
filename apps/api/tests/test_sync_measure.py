@@ -2,6 +2,7 @@ import io
 import itertools
 import json
 import os
+import re
 from datetime import UTC, datetime
 from unittest import TestCase
 from unittest.mock import patch
@@ -13,7 +14,7 @@ from app.crypto import Secret
 from app.models import SyncRun
 from app.reader_accounts import ReconnectRequired
 from app.sync_measure import (
-    COURSE_FIELDS, POST_FIELDS, TAUGHT_FIELDS, Measurement, main, measure_and_store, report_lines,
+    COURSE_FIELDS, POST_FIELDS, TAUGHT_FIELDS, Measurement, main, record_run, report_lines,
 )
 from db_support import MigratedDatabaseCase
 
@@ -24,6 +25,12 @@ RESULT_KEYS = {
     "courseWork": "courseWork",
     "courseWorkMaterials": "courseWorkMaterial",
 }
+
+
+def requested(request, items):
+    """Like Google, return only the fields that the request names."""
+    names = re.search(r"\((.*)\)", request.url.params["fields"])[1].split(",")
+    return [{name: item[name] for name in names if name in item} for item in items]
 
 
 class FakeClassroom:
@@ -46,11 +53,11 @@ class FakeClassroom:
         if path == "courses":
             if request.url.params.get("teacherId") == "me":
                 return httpx.Response(200, json={"courses": [{"id": i} for i in self.taught.get(token, [])]})
-            return httpx.Response(200, json={"courses": self.courses.get(token, [])})
+            return httpx.Response(200, json={"courses": requested(request, self.courses.get(token, []))})
         _, course_id, collection = path.split("/")
         pages = self.posts.get((course_id, collection), [[]])
         index = int(request.url.params.get("pageToken", "0"))
-        body = {RESULT_KEYS[collection]: pages[index]}
+        body = {RESULT_KEYS[collection]: requested(request, pages[index])}
         if index + 1 < len(pages):
             body["nextPageToken"] = str(index + 1)
         return httpx.Response(200, json=body)
@@ -267,25 +274,24 @@ class StoredMeasurementTests(MigratedDatabaseCase):
         google.courses = {"token-1": [{"id": "c100", "courseState": "ACTIVE"}]}
         measurement = Measurement(tokens(), transport=httpx.MockTransport(google), now=lambda: NOW)
 
-        run_id, status, counts = measure_and_store(measurement, self.sessions, [1])
+        run_id, status, counts = record_run(self.sessions, "measurement", lambda: measurement.run([1]))
 
         with self.sessions() as session:
             run = session.get(SyncRun, run_id)
-            self.assertEqual(run.status, "succeeded")
+            self.assertEqual((run.kind, run.status), ("measurement", "succeeded"))
             self.assertEqual(run.counts["courses"]["read"], 1)
             self.assertEqual(run.counts, counts)
             self.assertIsNotNone(run.finished_at)
 
     def test_interrupted_run_is_marked_failed(self):
-        class Broken:
-            def run(self, accounts):
-                raise KeyboardInterrupt
+        def interrupted():
+            raise KeyboardInterrupt
 
         with self.assertRaises(KeyboardInterrupt):
-            measure_and_store(Broken(), self.sessions, [1])
+            record_run(self.sessions, "posts", interrupted)
 
         with self.sessions() as session:
             run = session.scalars(select(SyncRun)).one()
-            self.assertEqual(run.status, "failed")
+            self.assertEqual((run.kind, run.status), ("posts", "failed"))
             self.assertEqual(run.counts, {})
             self.assertIsNotNone(run.finished_at)

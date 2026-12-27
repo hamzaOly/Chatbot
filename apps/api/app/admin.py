@@ -1,4 +1,4 @@
-"""Administrator routes for the term, the student list, families, class links, and account deletion."""
+"""Administrator routes for the term, the student list, families, class links, the last read, and account deletion."""
 
 from datetime import date
 from typing import Annotated, Any
@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 from .auth import NO_STORE, Auth, SignedInUser
 from .classes import ClassChanges, Classes
 from .families import MAX_SEATS, Families, FamilyError, family_link
+from .posts import last_read
 from .student_list import (
     MAX_FILE_BYTES, Changes, StudentListError, StudentLists, check_rows, count_sections, read_rows,
 )
@@ -130,6 +131,10 @@ def admin_router(families: Families, classes: Classes, auth: Auth) -> APIRouter:
     @router.get("/classes")
     def class_overview() -> Any:
         return classes.overview()
+
+    @router.get("/last-read")
+    def posts_read() -> Any:
+        return last_read(families.sessions)
 
     @router.post("/classes/check")
     async def check_classes(request: Request) -> Any:

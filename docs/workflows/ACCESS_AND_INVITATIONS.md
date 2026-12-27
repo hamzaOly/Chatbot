@@ -55,6 +55,8 @@ After onboarding, any member can ask about a child by name. The server resolves 
 
 The administrator creates a private invitation and selects authorized sections. Staff accept with their Google account and access general school information plus content for those sections.
 
+The owner also wants teachers to answer messages from families. How a teacher joins and which conversations they see is [planned but not approved](../implementation/PHASE_3_PLAN.md#36-teachers-and-messages).
+
 ## Open Questions
 
 - Where each subject's study plan comes from.

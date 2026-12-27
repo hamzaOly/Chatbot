@@ -1,0 +1,112 @@
+"""Answer homework and lesson questions from the stored Classroom posts."""
+
+from dataclasses import dataclass
+from datetime import datetime, time, timedelta
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session, sessionmaker
+
+from .families import Families
+from .homework import AMMAN, ONE_DAY, SCHOOL_DAYS, HomeworkAnswer, HomeworkItem, Topic, summary_window
+from .models import ClassInvite, ClassPost, SyncRun, Term
+
+
+# The approved read times in school time, with their weekdays. Monday is 0.
+READ_TIMES = (
+    (time(8, 30), frozenset({0, 1, 2, 3, 4})),
+    (time(14, 30), frozenset(SCHOOL_DAYS)),
+    (time(18, 5), frozenset(SCHOOL_DAYS)),
+)
+# A full read took eight minutes (V-20). A slower one with retries is not reported as missing at once.
+READ_GRACE = timedelta(minutes=30)
+
+
+def last_due_read(now: datetime) -> datetime:
+    """The latest scheduled read that should have finished by now."""
+    latest = now.astimezone(AMMAN) - READ_GRACE
+    day = latest.date()
+    while True:
+        for at, weekdays in reversed(READ_TIMES):
+            due = datetime.combine(day, at, AMMAN)
+            if day.weekday() in weekdays and due <= latest:
+                return due
+        day -= ONE_DAY
+
+
+@dataclass(frozen=True)
+class StoredPosts:
+    """Answers for one topic from the posts of a section's classes in the current term.
+
+    A class counts as checked only if its posts were read after the latest scheduled read and
+    after the summary's period started. Other classes are named in the answer, so a missing read
+    never looks like a day without homework.
+    """
+
+    families: Families
+    topic: Topic
+
+    def answer_for(self, section_id: str) -> HomeworkAnswer:
+        now = self.families.clock().astimezone(AMMAN)
+        day, start, end = summary_window(now)
+        needed = max(last_due_read(now), start)
+        with self.families.sessions() as session:
+            # The classes are read before their posts, so posts are never older than read_at says.
+            classes = session.scalars(
+                select(ClassInvite).join(Term, Term.id == ClassInvite.term_id)
+                .where(Term.is_current, ClassInvite.section_id == int(section_id))
+                .order_by(ClassInvite.position, ClassInvite.id)
+            ).all()
+            posts = session.execute(
+                select(ClassInvite.subject, ClassPost)
+                .join(ClassInvite, ClassInvite.id == ClassPost.class_invite_id)
+                .where(
+                    ClassInvite.id.in_([item.id for item in classes]), ClassPost.topic == self.topic,
+                    ClassPost.published_at >= start, ClassPost.published_at < end, ClassPost.published_at <= now,
+                )
+                .order_by(ClassInvite.position, ClassInvite.id, ClassPost.published_at, ClassPost.kind, ClassPost.post_id)
+            ).all()
+        items = [
+            HomeworkItem(post.title, post.link, post.published_at.astimezone(AMMAN).date(), subject)
+            for subject, post in posts
+        ]
+        checked = [item.read_at for item in classes if item.read_at is not None and item.read_at >= needed]
+        unchecked = [item.subject for item in classes if item.read_at is None or item.read_at < needed]
+        if not classes:
+            status, message = "no_classes", "No classes are linked to this section."
+        elif items:
+            status, message = "found", f"Published {self.topic} for {day}."
+        elif not unchecked:
+            status, message = "empty", f"No published {self.topic} for {day}."
+        elif checked:
+            status, message = "partial", f"No published {self.topic} for {day} in the checked subjects."
+        else:
+            status, message = "unverified", f"{self.topic.capitalize()} could not be verified."
+        return HomeworkAnswer(status, message, items, day, unchecked, min(checked, default=None))
+
+
+@dataclass(frozen=True)
+class LastRead:
+    """The latest finished read of Classroom posts, for the administrator."""
+
+    finished_at: datetime
+    status: str
+    failed_accounts: list[int]
+    # Active courses of the linked accounts that no stored class link names.
+    unlinked_courses: int
+
+
+def last_read(sessions: sessionmaker[Session]) -> LastRead | None:
+    with sessions() as session:
+        run = session.scalar(
+            select(SyncRun).where(SyncRun.kind == "posts", SyncRun.finished_at.is_not(None))
+            .order_by(SyncRun.id.desc()).limit(1)
+        )
+    if run is None:
+        return None
+    # An interrupted read has no counts.
+    accounts, courses = run.counts.get("accounts", {}), run.counts.get("courses", {})
+    return LastRead(
+        run.finished_at, run.status,
+        sorted(int(number) for number, account in accounts.items() if account["status"] != "read"),
+        courses.get("unlinked", 0),
+    )

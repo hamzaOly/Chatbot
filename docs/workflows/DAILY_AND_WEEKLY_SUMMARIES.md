@@ -17,4 +17,6 @@ Use the school's local timezone. Classify a post using its original Classroom pu
 
 Compile the week on Thursday evening and accept Thursday posts until the cutoff. Keep final weekly summaries in the administrator-only archive. Chat access to the latest completed week follows the user's section grants.
 
+**State:** daily answers follow this table from the stored posts. The weekly summary, the archive, and holiday handling are not implemented. Nothing is read between Friday 08:30 and Sunday 14:30, so answers in between say that the posts could not be checked. See the [phase 4 plan](../implementation/PHASE_4_PLAN.md).
+
 Organize lessons and homework by subject and show original links when available. Rules for posts published during holidays, how to maintain the school calendar, and edits made after a summary locks still need agreement.

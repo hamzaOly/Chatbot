@@ -9,7 +9,7 @@ import re
 import time
 from collections import Counter
 from collections.abc import Callable, Iterator, Sequence
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from sys import stdout
@@ -33,7 +33,7 @@ FALLBACK_REASONS = frozenset({"403", "404"})
 COURSE_FIELDS = "nextPageToken,courses(id,courseState)"
 TAUGHT_FIELDS = "nextPageToken,courses(id)"
 POST_FIELDS = "id,courseId,state,creationTime,scheduledTime,updateTime"
-COURSE_ID = re.compile(r"[A-Za-z0-9_-]+")
+GOOGLE_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
 
 
 @dataclass(frozen=True)
@@ -64,6 +64,9 @@ class RequestStats:
     total: int = 0
     retries: int = 0
     by_status: Counter[str] = field(default_factory=Counter)
+
+    def counts(self) -> dict[str, Any]:
+        return {"total": self.total, "retries": self.retries, "by_status": dict(sorted(self.by_status.items()))}
 
 
 def _retry_delay(response: httpx.Response | None, default: int) -> int:
@@ -126,39 +129,112 @@ class ClassroomApi:
             params["pageToken"] = token
 
 
-def _text(item: dict[str, Any], key: str) -> str | None:
+def text_of(item: dict[str, Any], key: str) -> str | None:
     value = item.get(key)
     return value if isinstance(value, str) and value.strip() else None
 
 
-def _course_id(item: dict[str, Any]) -> str:
-    course_id = _text(item, "id")
-    if course_id is None or not COURSE_ID.fullmatch(course_id):
+def id_of(item: dict[str, Any]) -> str:
+    value = text_of(item, "id")
+    if value is None or not GOOGLE_ID.fullmatch(value):
         raise ReadFailed("invalid")
-    return course_id
+    return value
 
 
 @dataclass
 class AccountCourses:
     states: dict[str, str]
+    links: dict[str, str]
     taught_active: set[str]
 
 
-def list_courses(api: ClassroomApi) -> AccountCourses:
-    states = {
-        _course_id(item): _text(item, "courseState") or "UNSPECIFIED"
-        for item in api.items("courses", {"fields": COURSE_FIELDS}, "courses")
-    }
+def list_courses(api: ClassroomApi, fields: str = COURSE_FIELDS) -> AccountCourses:
+    states, links = {}, {}
+    for item in api.items("courses", {"fields": fields}, "courses"):
+        course_id = id_of(item)
+        states[course_id] = text_of(item, "courseState") or "UNSPECIFIED"
+        links[course_id] = text_of(item, "alternateLink") or ""
     taught = {
-        _course_id(item)
+        id_of(item)
         for item in api.items(
             "courses", {"teacherId": "me", "courseStates": "ACTIVE", "fields": TAUGHT_FIELDS}, "courses"
         )
     }
-    return AccountCourses(states, taught)
+    return AccountCourses(states, links, taught)
 
 
-def _parse_time(value: Any) -> datetime | None:
+@dataclass
+class OpenAccounts:
+    """The accounts that answered, with the courses each of them sees."""
+
+    report: dict[str, dict[str, Any]] = field(default_factory=dict)
+    listings: dict[int, AccountCourses] = field(default_factory=dict)
+    apis: dict[int, ClassroomApi] = field(default_factory=dict)
+
+    def readers(self) -> dict[str, list[int]]:
+        """The accounts that see each active course. An account that teaches it comes first."""
+        readers: dict[str, list[int]] = {}
+        for number, listing in self.listings.items():
+            for course_id, state in listing.states.items():
+                if state == "ACTIVE":
+                    readers.setdefault(course_id, []).append(number)
+        for course_id, numbers in readers.items():
+            numbers.sort(key=lambda n: course_id not in self.listings[n].taught_active)
+        return readers
+
+    def read[Result](self, numbers: Sequence[int], work: Callable[[int], Result]) -> Result:
+        """Read one course. The next account is tried only when this one may not see it."""
+        for number in numbers[:-1]:
+            try:
+                return work(number)
+            except ReadFailed as error:
+                if error.reason not in FALLBACK_REASONS:
+                    raise
+        return work(numbers[-1])
+
+
+@contextmanager
+def open_accounts(
+    numbers: Sequence[int], access_token: Callable[[int], Secret], stats: RequestStats, *,
+    transport: httpx.BaseTransport | None, sleep: Callable[[float], None], clock: Callable[[], float],
+    fields: str = COURSE_FIELDS,
+) -> Iterator[OpenAccounts]:
+    """List the courses of every account. One that fails is reported, and the others continue."""
+    accounts = OpenAccounts()
+    with ExitStack() as stack:
+        for number in numbers:
+            started = clock()
+            try:
+                token = access_token(number).value
+            except ReconnectRequired:
+                accounts.report[str(number)] = {"status": "reconnect_required"}
+                continue
+            except OAuthError:
+                accounts.report[str(number)] = {"status": "token_failed"}
+                continue
+            client = stack.enter_context(httpx.Client(
+                base_url=BASE_URL, headers={"Authorization": f"Bearer {token}"},
+                transport=transport, timeout=15.0,
+            ))
+            del token
+            api = ClassroomApi(client, stats, sleep)
+            try:
+                listing = list_courses(api, fields)
+            except ReadFailed as error:
+                accounts.report[str(number)] = {"status": "failed", "reason": error.reason}
+                continue
+            accounts.listings[number] = listing
+            accounts.apis[number] = api
+            accounts.report[str(number)] = {
+                "status": "read",
+                "courses_by_state": dict(sorted(Counter(listing.states.values()).items())),
+                "taught_active": len(listing.taught_active),
+                "seconds": round(clock() - started, 2),
+            }
+        yield accounts
+
+
+def parse_time(value: Any) -> datetime | None:
     if not isinstance(value, str) or not value:
         return None
     try:
@@ -180,7 +256,7 @@ def _count_timestamps(item: dict[str, Any], state: str, now: datetime, result: C
     parsed = {}
     for key, name in (("creationTime", "creation_time"), ("scheduledTime", "scheduled_time"),
                       ("updateTime", "update_time")):
-        parsed[key] = _parse_time(item.get(key))
+        parsed[key] = parse_time(item.get(key))
         if parsed[key] is not None:
             result.timestamps[f"with_{name}"] += 1
         elif key in item:
@@ -215,9 +291,9 @@ def read_course_posts(
         }
         path = f"courses/{course_id}/{post_type.path}"
         for item in api.items(path, params, post_type.result_key):
-            if _text(item, "id") is None or item.get("courseId", course_id) != course_id:
+            if text_of(item, "id") is None or item.get("courseId", course_id) != course_id:
                 raise ReadFailed("invalid")
-            state = _text(item, "state") or "UNSPECIFIED"
+            state = text_of(item, "state") or "UNSPECIFIED"
             result.posts[(post_type.kind, state)] += 1
             _count_timestamps(item, state, now, result)
         result.seconds[post_type.kind] += clock() - started
@@ -238,77 +314,33 @@ class Measurement:
         started = self.clock()
         now = self.now()
         stats = RequestStats()
-        account_report: dict[str, dict[str, Any]] = {}
-        listings: dict[int, AccountCourses] = {}
-        apis: dict[int, ClassroomApi] = {}
-
-        with ExitStack() as stack:
-            for number in accounts:
-                account_started = self.clock()
-                try:
-                    token = self.access_token(number).value
-                except ReconnectRequired:
-                    account_report[str(number)] = {"status": "reconnect_required"}
-                    continue
-                except OAuthError:
-                    account_report[str(number)] = {"status": "token_failed"}
-                    continue
-                client = stack.enter_context(httpx.Client(
-                    base_url=BASE_URL, headers={"Authorization": f"Bearer {token}"},
-                    transport=self.transport, timeout=15.0,
-                ))
-                del token
-                api = ClassroomApi(client, stats, self.sleep)
-                try:
-                    listing = list_courses(api)
-                except ReadFailed as error:
-                    account_report[str(number)] = {"status": "failed", "reason": error.reason}
-                    continue
-                listings[number] = listing
-                apis[number] = api
-                account_report[str(number)] = {
-                    "status": "read",
-                    "courses_by_state": dict(sorted(Counter(listing.states.values()).items())),
-                    "taught_active": len(listing.taught_active),
-                    "seconds": round(self.clock() - account_started, 2),
-                }
-
-            # Each active course is read through an account that teaches it when there is one,
-            # so drafts can be counted. Otherwise the accounts are tried in the given order.
-            readers: dict[str, list[int]] = {}
-            for number, listing in listings.items():
-                for course_id, state in listing.states.items():
-                    if state == "ACTIVE":
-                        readers.setdefault(course_id, []).append(number)
-            for course_id, numbers in readers.items():
-                numbers.sort(key=lambda n: course_id not in listings[n].taught_active)
-
-            totals = CoursePosts()
-            failed: dict[str, str] = {}
+        totals = CoursePosts()
+        failed: dict[str, str] = {}
+        with open_accounts(
+            accounts, self.access_token, stats, transport=self.transport, sleep=self.sleep, clock=self.clock,
+        ) as opened:
+            # A teaching account also sees drafts, so they can be counted.
+            readers = opened.readers()
             for course_id in sorted(readers):
-                reason = None
-                for number in readers[course_id]:
-                    try:
-                        result = read_course_posts(
-                            apis[number], course_id,
-                            include_drafts=course_id in listings[number].taught_active,
-                            now=now, clock=self.clock,
-                        )
-                    except ReadFailed as error:
-                        reason = error.reason
-                        if reason in FALLBACK_REASONS:
-                            continue
-                        break
-                    reason = None
-                    for name in ("posts", "timestamps", "recent", "seconds"):
-                        getattr(totals, name).update(getattr(result, name))
-                    break
-                if reason is not None:
-                    failed[course_id] = reason
 
-        if not listings:
+                def read(number: int) -> CoursePosts:
+                    return read_course_posts(
+                        opened.apis[number], course_id,
+                        include_drafts=course_id in opened.listings[number].taught_active,
+                        now=now, clock=self.clock,
+                    )
+
+                try:
+                    result = opened.read(readers[course_id], read)
+                except ReadFailed as error:
+                    failed[course_id] = error.reason
+                    continue
+                for name in ("posts", "timestamps", "recent", "seconds"):
+                    getattr(totals, name).update(getattr(result, name))
+
+        if not opened.listings:
             status = "failed"
-        elif len(listings) < len(accounts) or failed:
+        elif len(opened.listings) < len(accounts) or failed:
             status = "partial"
         else:
             status = "succeeded"
@@ -320,7 +352,7 @@ class Measurement:
             for post_type in POST_TYPES
         }
         counts = {
-            "accounts": account_report,
+            "accounts": opened.report,
             "courses": {
                 "unique_active": len(readers),
                 "read": len(readers) - len(failed),
@@ -341,28 +373,24 @@ class Measurement:
                 "total": round(self.clock() - started, 2),
                 "per_post_type": {k: round(v, 2) for k, v in sorted(totals.seconds.items())},
             },
-            "requests": {
-                "total": stats.total,
-                "retries": stats.retries,
-                "by_status": dict(sorted(stats.by_status.items())),
-            },
+            "requests": stats.counts(),
             # Kept only in the local database for follow-up. The report never prints them.
             "failed_courses": dict(sorted(failed.items())),
         }
         return status, counts
 
 
-def measure_and_store(
-    measurement: Measurement, sessions: sessionmaker[Session], accounts: Sequence[int]
+def record_run(
+    sessions: sessionmaker[Session], kind: str, work: Callable[[], tuple[str, dict[str, Any]]],
 ) -> tuple[int, str, dict[str, Any]]:
     """Record a running sync_run row, then its final status and counts."""
     with sessions.begin() as session:
-        run = SyncRun(status="running")
+        run = SyncRun(kind=kind, status="running")
         session.add(run)
         session.flush()
         run_id = run.id
     try:
-        status, counts = measurement.run(accounts)
+        status, counts = work()
     except BaseException:
         with sessions.begin() as session:
             session.execute(
@@ -377,14 +405,13 @@ def measure_and_store(
     return run_id, status, counts
 
 
-def report_lines(status: str, counts: dict[str, Any]) -> list[str]:
-    """Counts and durations only. Course IDs are never printed."""
+def listed(values: dict[str, Any]) -> str:
+    return ", ".join(f"{key} {value}" for key, value in values.items()) or "none"
 
-    def listed(values: dict[str, Any]) -> str:
-        return ", ".join(f"{key} {value}" for key, value in values.items()) or "none"
 
-    lines = [f"Run status: {status}"]
-    for number, account in counts["accounts"].items():
+def account_lines(accounts: dict[str, dict[str, Any]]) -> list[str]:
+    lines = []
+    for number, account in accounts.items():
         if account["status"] != "read":
             reason = f" ({account['reason']})" if "reason" in account else ""
             lines.append(f"Account {number}: {account['status']}{reason}")
@@ -394,6 +421,18 @@ def report_lines(status: str, counts: dict[str, Any]) -> list[str]:
             f"({listed(account['courses_by_state'])}), {account['taught_active']} taught and active, "
             f"{account['seconds']} s"
         )
+    return lines
+
+
+def request_line(requests: dict[str, Any]) -> str:
+    return (
+        f"Requests: {requests['total']}, retries {requests['retries']}, by status: {listed(requests['by_status'])}"
+    )
+
+
+def report_lines(status: str, counts: dict[str, Any]) -> list[str]:
+    """Counts and durations only. Course IDs are never printed."""
+    lines = [f"Run status: {status}", *account_lines(counts["accounts"])]
     courses = counts["courses"]
     lines.append(
         f"Unique active courses: {courses['unique_active']}, read {courses['read']}, "
@@ -416,11 +455,7 @@ def report_lines(status: str, counts: dict[str, Any]) -> list[str]:
     )
     seconds = counts["seconds"]
     lines.append(f"Duration: {seconds['total']} s ({listed(seconds['per_post_type'])})")
-    requests = counts["requests"]
-    lines.append(
-        f"Requests: {requests['total']}, retries {requests['retries']}, "
-        f"by status: {listed(requests['by_status'])}"
-    )
+    lines.append(request_line(counts["requests"]))
     return lines
 
 
@@ -434,9 +469,9 @@ def main(argv: Sequence[str] | None = None, output: TextIO = stdout) -> int:
     if linking is None:
         print("Set ADMIN_SETUP_KEY to read the linked reader accounts.", file=output)
         return 2
-    run_id, status, counts = measure_and_store(
-        Measurement(linking.access_token), linking.sessions, sorted(set(args.accounts))
-    )
+    accounts = sorted(set(args.accounts))
+    run_id, status, counts = record_run(
+        linking.sessions, "measurement", lambda: Measurement(linking.access_token).run(accounts))
     print(f"sync_run {run_id}", file=output)
     for line in report_lines(status, counts):
         print(line, file=output)

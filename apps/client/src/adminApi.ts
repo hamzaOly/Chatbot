@@ -19,6 +19,11 @@ export interface FoundStudent extends FamilyChild { family_id: number | null }
 export interface Father { father: string; similar: boolean; children: FoundStudent[] }
 export interface ClassInfo {
   class_id: number; grade: string; section: string; subject: string; joined: number; skipped_families: number[];
+  /** Its posts were not read at the latest scheduled time. */
+  outdated: boolean;
+}
+export interface LastRead {
+  finished_at: string; status: "succeeded" | "partial" | "failed"; failed_accounts: number[]; unlinked_courses: number;
 }
 export interface ClassChanges { added: number; updated: number; unchanged: number; removed: number }
 export interface CheckedClasses { problems: RowProblem[]; changes: ClassChanges | null }
@@ -39,6 +44,7 @@ export const adminApi = {
   importList: (file: Blob, expected: Changes) =>
     request<Term>(`/admin/students/import?${query(expected)}`, "POST", file),
   classes: () => request<ClassInfo[]>("/admin/classes"),
+  lastRead: () => request<LastRead | null>("/admin/last-read"),
   checkClasses: (file: Blob) => request<CheckedClasses>("/admin/classes/check", "POST", file),
   importClasses: (file: Blob, expected: ClassChanges) =>
     request<unknown>(`/admin/classes/import?${query(expected)}`, "POST", file),

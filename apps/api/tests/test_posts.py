@@ -1,0 +1,183 @@
+import unittest
+from datetime import datetime, timedelta
+
+from sqlalchemy import update
+
+from app.homework import AMMAN
+from app.models import ClassInvite, ClassPost, SyncRun, UserSession
+from app.posts import last_due_read
+from app.sync import run_sync
+from test_families import LINA, MAYA, OMAR, STUDENTS
+from test_sync import PostCase, post
+
+MONDAY = datetime(2027, 3, 1, 12, tzinfo=AMMAN)
+
+
+def at(day, hour, minute=0):
+    """A time in the first week of March 2027. Monday is day 1, and Sunday is day 7."""
+    return MONDAY.replace(day=day, hour=hour, minute=minute)
+
+
+class DueReadTests(unittest.TestCase):
+    def test_the_latest_scheduled_read_that_should_be_finished(self):
+        for now, due in (
+            (at(1, 8, 59), at(1, 18, 5) - timedelta(days=1)), (at(1, 9), at(1, 8, 30)), (at(1, 14, 59), at(1, 8, 30)),
+            (at(1, 15), at(1, 14, 30)), (at(1, 18, 34), at(1, 14, 30)), (at(1, 18, 35), at(1, 18, 5)),
+            (at(2, 0, 5), at(1, 18, 5)), (at(4, 23), at(4, 18, 5)), (at(5, 9), at(5, 8, 30)),
+            (at(5, 20), at(5, 8, 30)), (at(6, 12), at(5, 8, 30)), (at(7, 14, 59), at(5, 8, 30)),
+            (at(7, 15), at(7, 14, 30)),
+        ):
+            with self.subTest(now=now):
+                self.assertEqual(last_due_read(now), due)
+
+
+class StoredAnswerTests(PostCase):
+    """The section of Maya (5 B) has mathematics and science. Lina's section has no classes."""
+
+    def setUp(self):
+        super().setUp()
+        family = self.families.create(3)
+        for name in (MAYA, OMAR, LINA):
+            self.submit(family.token, 1, name)
+        self.maya, self.omar, self.lina = (str(student.id) for student in self.families.children_of(1))
+        self.ids = {(item["subject"], item["grade"]): item["class_id"]
+                    for item in self.client.get("/admin/classes").json()}
+        self.math, self.science = self.ids["Math", "5"], self.ids["Science", "5"]
+        with self.sessions.begin() as session:
+            # These tests move the clock by days, and an administrator's session lasts 12 hours.
+            session.execute(update(UserSession).values(expires_at=self.now + timedelta(days=30)))
+
+    def read(self, time, *class_ids):
+        with self.sessions.begin() as session:
+            session.execute(update(ClassInvite).where(ClassInvite.id.in_(class_ids or self.ids.values()))
+                            .values(read_at=time))
+
+    def store(self, class_id, title, published_at, topic="homework"):
+        with self.sessions.begin() as session:
+            session.add(ClassPost(class_invite_id=class_id, kind="coursework", post_id=title, topic=topic, title=title,
+                                  link=f"https://classroom.google.com/{title}", published_at=published_at))
+
+    def ask(self, topic="homework", child=None, now=None):
+        self.now = now or self.now
+        reply = self.as_parent("GET", f"/children/{child or self.maya}/{topic}")
+        self.assertEqual((reply.status_code, reply.headers["cache-control"]), (200, "no-store"), reply.text)
+        return reply.json()
+
+    def titles(self, **values):
+        return [item["title"] for item in self.ask(**values)["assignments"]]
+
+    def test_an_answer_lists_the_section_posts_by_subject(self):
+        self.store(self.science, "Plants", at(1, 9))
+        self.store(self.math, "Second", at(1, 10))
+        self.store(self.math, "First", at(1, 18) - timedelta(days=1))
+        self.store(self.math, "Fractions", at(1, 9), topic="lessons")
+        self.store(self.ids["Math", "7"], "Seventh grade", at(1, 9))
+        self.read(at(1, 8, 31))
+        self.read(at(1, 8, 33), self.math)
+        answer = self.ask()
+        self.assertEqual((answer["status"], answer["summary_date"], answer["unverified_subjects"]),
+                         ("found", "2027-03-01", []))
+        self.assertEqual(datetime.fromisoformat(answer["updated_at"]), at(1, 8, 31))
+        self.assertEqual(answer["assignments"], [
+            {"subject": "Math", "title": "First", "source_link": "https://classroom.google.com/First",
+             "published_on": "2027-02-28"},
+            {"subject": "Math", "title": "Second", "source_link": "https://classroom.google.com/Second",
+             "published_on": "2027-03-01"},
+            {"subject": "Science", "title": "Plants", "source_link": "https://classroom.google.com/Plants",
+             "published_on": "2027-03-01"},
+        ])
+        self.assertEqual(self.titles(topic="lessons"), ["Fractions"])
+        self.assertEqual(self.titles(child=self.omar), ["Seventh grade"])
+
+    def test_the_summary_period_decides_which_posts_appear(self):
+        start = at(1, 18) - timedelta(days=1)
+        for title, published in (("Too early", start - timedelta(minutes=1)), ("Start", start),
+                                 ("Later today", at(1, 13)), ("End", at(1, 18)), ("Thursday", at(4, 23, 59))):
+            self.store(self.math, title, published)
+        for now, expected in (
+            (at(1, 12), ["Start"]), (at(1, 13), ["Start", "Later today"]), (at(1, 23), ["Start", "Later today"]),
+            (at(2, 8, 59), ["Start", "Later today"]), (at(2, 9), ["End"]), (at(5, 8, 59), ["Thursday"]), (at(5, 9), []),
+        ):
+            with self.subTest(now=now):
+                self.assertEqual(self.titles(now=now), expected)
+
+    def test_an_unread_subject_is_never_reported_as_empty(self):
+        recent, old = at(1, 8, 31), at(1, 8, 29)
+        for math, science, status, unverified, updated in (
+            (recent, recent, "empty", [], recent), (recent, old, "partial", ["Science"], recent),
+            (None, recent, "partial", ["Math"], recent), (old, old, "unverified", ["Math", "Science"], None),
+            (None, None, "unverified", ["Math", "Science"], None),
+        ):
+            with self.subTest(math=math, science=science):
+                self.read(math, self.math)
+                self.read(science, self.science)
+                for topic in ("homework", "lessons"):
+                    answer = self.ask(topic)
+                    self.assertEqual((answer["status"], answer["unverified_subjects"]), (status, unverified))
+                    self.assertEqual(
+                        answer["updated_at"] and datetime.fromisoformat(answer["updated_at"]), updated)
+        self.store(self.math, "Known", at(1, 7))
+        answer = self.ask()
+        self.assertEqual((answer["status"], answer["unverified_subjects"], len(answer["assignments"])),
+                         ("found", ["Math", "Science"], 1))
+        self.assertEqual(self.ask(child=self.lina)["status"], "no_classes")
+
+    def test_a_read_from_before_the_period_does_not_verify_it(self):
+        for read_at, now, status in (
+            (at(5, 8, 31), at(5, 12), "empty"),          # Friday, read on Friday morning.
+            (at(5, 8, 31), at(6, 12), "unverified"),     # Nothing is read on Saturday.
+            (at(5, 8, 31), at(7, 12), "unverified"),     # Sunday, before the first read of the week.
+            (at(7, 14, 31), at(7, 15), "empty"),
+            (at(1, 14, 31), at(1, 18, 34), "empty"), (at(1, 14, 31), at(1, 18, 35), "unverified"),
+        ):
+            with self.subTest(read_at=read_at, now=now):
+                self.read(read_at)
+                self.assertEqual(self.ask(now=now)["status"], status)
+
+    def test_classes_of_an_earlier_term_are_not_read_or_shown(self):
+        self.store(self.math, "Old term", at(1, 9))
+        self.read(self.now)
+        self.assertEqual(self.titles(), ["Old term"])
+        self.lists.set_term("Next term", at(1, 0).date(), at(1, 0).date() + timedelta(days=60))
+        self.load(STUDENTS)
+        self.families.carry_over()
+        maya = next(str(student.id) for student in self.families.children_of(1)
+                    if self.cipher.decrypt(student.encrypted_name).value == MAYA)
+        self.assertEqual(self.ask(child=maya)["status"], "no_classes")
+        self.assertEqual(self.syncer().linked_classes(), {})
+
+    def test_answers_follow_the_family_and_the_term(self):
+        self.store(self.math, "Exercises", at(1, 9))
+        for user, path, status in ((9, f"/children/{self.maya}/homework", 404), (1, "/children/999/homework", 404),
+                                   ("none", f"/children/{self.maya}/homework", 401)):
+            self.assertEqual(self.as_parent("GET", path, user=user).status_code, status)
+        self.lists.set_term("Fake term", at(1, 0).date() - timedelta(days=60), at(1, 0).date() - timedelta(days=1))
+        self.assertEqual(self.as_parent("GET", f"/children/{self.maya}/homework").status_code, 404)
+
+    def test_the_administrator_sees_the_last_read_and_classes_that_missed_it(self):
+        def outdated():
+            return [item["outdated"] for item in self.client.get("/admin/classes").json()]
+
+        self.assertIsNone(self.client.get("/admin/last-read").json())
+        self.assertEqual(outdated(), [True, True, True])
+        self.publish("c-math", coursework=[post("1", title="Secret title")])
+        self.google.courses["token-1"].pop(1)
+        with open("/dev/null", "w") as output:
+            self.assertEqual(run_sync(self.syncer(), [1, 2], output), 1)
+        reply = self.client.get("/admin/last-read")
+        self.assertEqual({key: value for key, value in reply.json().items() if key != "finished_at"},
+                         {"status": "partial", "failed_accounts": [], "unlinked_courses": 1})
+        self.assertEqual(reply.headers["cache-control"], "no-store")
+        self.assertEqual(outdated(), [False, True, False])
+        self.assertEqual(self.titles(), ["Secret title"])
+        self.now += timedelta(hours=3)
+        self.assertEqual(outdated(), [True, True, True])
+
+        with self.sessions.begin() as session:
+            session.add(SyncRun(kind="measurement", status="succeeded", finished_at=self.now))
+            session.add(SyncRun(kind="posts", status="running"))
+        self.assertEqual(self.client.get("/admin/last-read").json()["status"], "partial")
+        with self.sessions.begin() as session:
+            session.add(SyncRun(kind="posts", status="failed", finished_at=self.now))
+        self.assertEqual({key: value for key, value in self.client.get("/admin/last-read").json().items()
+                          if key != "finished_at"}, {"status": "failed", "failed_accounts": [], "unlinked_courses": 0})

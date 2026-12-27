@@ -54,7 +54,7 @@ Migration `0003` has these tables. The account limit is always the seats plus tw
 | `family_member` | Family and user. |
 | `family_child` | Family and student. A student belongs to one family. |
 
-The keyed hash lets the server find a name without storing it in readable form. Its key is a new owner-only file outside the repository. Losing it means uploading the list again. Class links and codes, and staff sections, get their own migrations in 3.5 and 3.6.
+The keyed hash lets the server find a name without storing it in readable form. Its key is a new owner-only file outside the repository. Losing it means uploading the list again. Class links and codes, and teachers with their messages, get their own migrations in 3.5 and 3.6.
 
 The existing `parent` role covers every family member, so no new role is needed. The relationship to the child is not stored.
 
@@ -67,7 +67,7 @@ The existing `parent` role covers every family member, so no new role is needed.
 | 3.3 Real access | `GET /children`, homework, and lessons use family records instead of synthetic grants. Post content stays synthetic until phase 4. | Code only |
 | 3.4 Dashboard | Administrator pages in Arabic for the list, families, locked links, and members. | Code only |
 | 3.5 Classroom enrollment | Upload class links and codes. Guide the family one subject at a time, with the class code when a link fails. | A migration |
-| 3.6 Staff | Staff invitations and assigned sections. | A migration |
+| 3.6 Teachers and messages | Link teachers to subjects and sections. Families write to a child's subject teacher, and the teacher answers. | Approval of the [open rules](#36-teachers-and-messages), a migration, and a privacy policy that describes messages |
 
 Start with 3.1 to 3.3, using local commands for administration. They prove the access rules before the dashboard is built.
 
@@ -85,7 +85,27 @@ Start with 3.1 to 3.3, using local commands for administration. They prove the a
 
 **Class links from Google:** on 2026-12-27 a count-only check showed that the linked accounts can read the code of 291 of 297 active courses (V-35). `app/class_file.py` prepares the Excel file from them for the owner to review and upload (V-36). It has run only on simulated replies. A run on real classes needs approval and is useful only after the new term's classes exist, because the owner deletes a term's classes after the exams.
 
-**Live test and clearer uploads:** on 2026-12-27 the owner ran the flow with invented data: the student list, the siblings' family, a second account joining it, and the class links (V-38). Saving was hard to find, because its button appeared only after a successful check, and a file uploaded in the wrong section was reported as many wrong rows. The save buttons are now always shown, and the wrong file is named beside them (V-39). 181 API tests and 48 client tests pass.
+**Live test and clearer uploads:** on 2026-12-27 the owner ran the flow with invented data: the student list, the siblings' family, a second account joining it, and the class links (V-38). Saving was hard to find, because its button appeared only after a successful check, and a file uploaded in the wrong section was reported as many wrong rows. The save buttons are now always shown, and the wrong file is named beside them (V-39). 181 API tests and 48 client tests pass. The owner then completed the guided enrollment of one child from the second account. Both subjects were saved as joined.
+
+## 3.6 Teachers and Messages
+
+On 2026-12-27 the owner asked for a chat between parents and teachers, where a teacher opens their account and finds the conversations. This extends the planned staff access. Nothing here is implemented, and the points below are proposals until the owner approves them.
+
+- The administrator links each teacher's Google account to the subjects and sections they teach. A teacher sees only the conversations of those subjects and sections.
+- A parent chooses a child and a subject and writes to its teacher. The teacher sees the student's name and section and answers in the web app.
+- The accounts of one family share its conversations.
+- Access ends with the term, like the families' access.
+
+| Open question | Recommendation |
+|---|---|
+| Who can read a conversation besides the family and the teacher? | The administrator only when needed, with an audit record of each opening. |
+| How long are messages kept? | The same period as the student list. |
+| How does a teacher join? | The administrator enters the teacher's email. The alternative is a link for one account that stops after seven unused days. |
+| How long does a teacher stay signed in? | 30 days, instead of the 12 hours that staff have now. |
+| Who may start a conversation? | The parent, in the first version. |
+| Is there a phone notification? | Not in the first version. The teacher sees new conversations after opening the app. |
+
+Published posts are the same for a whole class, but messages are personal. They must be encrypted in storage, and the privacy policy must describe them before real use.
 
 ## Tests
 
@@ -105,4 +125,4 @@ Start with 3.1 to 3.3, using local commands for administration. They prove the a
 
 ## Out of Scope
 
-Real Classroom posts and summaries (phase 4), study plans, automatic WhatsApp messages, the Android app, and the language model.
+Real Classroom posts and summaries ([phase 4](PHASE_4_PLAN.md)), study plans, automatic WhatsApp messages, the Android app, and the language model.

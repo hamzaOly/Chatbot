@@ -8,9 +8,9 @@
 | Classroom | Four authorized school accounts grant read access to published announcements, assignments, and course materials. Keep each post's source ID, publication time when verified, link, and relevant text. |
 | Drive | Read Google Docs and PDFs from one approved folder. Process updates and removals as sources change. |
 
-Use Google course IDs for stable mappings. The administrator confirms grade, section, and subject when naming is inconsistent. When accounts overlap, deduplicate by course ID. Withhold unmapped courses from answers until the school approves their mapping.
+The class links file maps each course to a grade, section, and subject. The course is recognized by its link, so renaming a class does not change its mapping. The administrator corrects unclear names in the file. When accounts overlap, each course is read once. Posts of unmapped courses are never requested.
 
-Update posts by source ID and original timestamp so repeated synchronizations do not duplicate them. Verify that pilot parents can open Classroom links with their own accounts. The first version reads published text. Non-text attachments require separate evaluation.
+Posts are stored by source ID and original publication time, so repeated synchronizations do not duplicate them. The [phase 4 plan](../implementation/PHASE_4_PLAN.md) has the rules for homework, lessons, and publication time. Verify that pilot parents can open Classroom links with their own accounts. The first version reads published text. Non-text attachments require separate evaluation.
 
 ## Classroom Synchronization Schedule
 
@@ -22,7 +22,7 @@ A server job reads the four reader accounts and stores posts in the database. Ch
 | 18:05 | Sunday through Thursday | Capture posts up to the 18:00 cutoff so the day's summary is final. |
 | 08:30 | Monday through Friday | Capture evening posts before the summary switches at 09:00. On Friday this includes Thursday posts until midnight. |
 
-A failed or partial sync keeps the previous stored data and reports the affected sections as unverified. Posts published between syncs appear at the next run. This is the initial schedule. Measure coverage and sync duration, then adjust the interval if needed.
+The read is a local command until hosting is chosen. A failed or partial sync keeps the previous stored data, and answers name the affected subjects as not checked. Posts published between syncs appear at the next run. This is the initial schedule. Measure coverage and sync duration, then adjust the interval if needed.
 
 ## Reader Account Authorization
 

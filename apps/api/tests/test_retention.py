@@ -3,7 +3,9 @@ from datetime import UTC, date, datetime, timedelta
 
 from sqlalchemy import func, select, update
 
-from app.models import AppUser, AuditEvent, Family, FamilyChild, FamilyMember, Student, Term, UserSession
+from app.models import (
+    AppUser, AuditEvent, ClassInvite, ClassPost, Family, FamilyChild, FamilyMember, Student, Term, UserSession,
+)
 from app.retention import Due, Retention, RetentionError, main
 from test_families import LINA, MAYA, OMAR, STUDENTS, FamilyCase
 
@@ -99,8 +101,39 @@ class RetentionTests(FamilyCase):
             event = session.scalar(select(AuditEvent).where(AuditEvent.action == "apply_retention"))
         self.assertNotIn("old", actions)
         self.assertIn("recent", actions)
-        self.assertEqual(event.details, {"students": 0, "families": 0, "accounts": 2, "audit_events": 1, "class_links": 0})
+        self.assertEqual(event.details, {"students": 0, "families": 0, "accounts": 2, "audit_events": 1,
+                                         "class_links": 0, "class_posts": 0})
         self.assertEqual((self.count(UserSession), self.members(), self.child_count()), (0, [], 1))
+
+    def test_posts_are_deleted_when_their_term_ends_or_is_replaced(self):
+        def add_posts(term_id):
+            with self.sessions.begin() as session:
+                section = session.scalar(select(Student.section_id).where(Student.term_id == term_id).limit(1))
+                item = ClassInvite(term_id=term_id, section_id=section, subject="Math", subject_key="math", position=0,
+                                   encrypted_link=b"fake", encrypted_code=b"fake", read_at=self.now)
+                session.add(item)
+                session.flush()
+                session.add_all(ClassPost(class_invite_id=item.id, kind="material", post_id=str(number),
+                                          topic="lessons", published_at=self.now) for number in range(3))
+
+        def read_times():
+            with self.sessions() as session:
+                return session.scalars(select(ClassInvite.read_at).order_by(ClassInvite.id)).all()
+
+        add_posts(1)
+        for now, expected in ((datetime(2027, 6, 15, 20, 59, tzinfo=UTC), 0), (datetime(2027, 6, 15, 21, 0, tzinfo=UTC), 3)):
+            self.now = now
+            self.assertEqual(self.retention.preview().class_posts, expected)
+        self.assertNotIn(None, read_times())
+        self.retention.delete(self.retention.preview())
+        self.assertEqual((self.count(ClassPost), self.count(ClassInvite), read_times()), (0, 1, [None]))
+
+        self.now = datetime(2027, 3, 1, 9, tzinfo=UTC)
+        self.next_term(STUDENTS[:2])
+        add_posts(2)
+        self.assertEqual(self.retention.preview().class_posts, 0)
+        self.lists.set_term("Fake term", date(2027, 1, 31), date(2027, 6, 15))
+        self.assertEqual(self.retention.preview().class_posts, 3)
 
     def test_nothing_is_deleted_when_the_records_changed(self):
         self.now = datetime(2027, 12, 1, 9, tzinfo=UTC)

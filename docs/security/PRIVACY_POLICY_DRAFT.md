@@ -78,6 +78,8 @@ The text above promises some things the system does not do yet.
 | The Excel file and typed names are not stored. | Implemented. |
 | Chat questions stay on the device. | True for the keyword rules. The text must change before a language model is added. |
 | Old lists, families, inactive accounts, and old records are deleted on time. | **Partly.** A local command shows what is due and deletes it after confirmation (V-31). Nothing runs on a schedule yet. That is set up with hosting. |
+| Classroom content is deleted when the term ends. | **Partly.** The same local command deletes it (V-40), and nothing runs on a schedule yet. |
+| Everything the assistant keeps is described. | **Not for messages.** Messages between families and teachers are [planned](../implementation/PHASE_3_PLAN.md#36-teachers-and-messages). The text must describe them before they are used. |
 | The administrator can delete an account on request. | Implemented and tested with invented data (V-31). A student is deleted by importing the list without them. |
 | The administrator can show the information held about a person. | **Missing.** The dashboard shows families and children, but not one person's full record. |
 | Backups are kept for 30 days. | **Open** until hosting is chosen. Nothing is backed up today. |

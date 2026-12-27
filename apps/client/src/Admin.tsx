@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
-import { adminApi, type Account, type ClassInfo, type Family, type Father, type FoundStudent, type NewLink, type RowProblem, type Term } from "./adminApi";
+import {
+  adminApi, type Account, type ClassInfo, type Family, type Father, type FoundStudent, type LastRead, type NewLink,
+  type RowProblem, type Term,
+} from "./adminApi";
 import { ApiError } from "./api";
-import { codeKey, formatDate, type Language, type TextKey } from "./i18n";
+import { codeKey, formatDate, formatTime, type Language, type TextKey } from "./i18n";
 import { normalize } from "./understand";
 
 type Translate = (key: TextKey, values?: Record<string, string>) => string;
@@ -50,6 +53,7 @@ export function Admin({ language, t, onSessionEnded }: Props) {
   const [term, setTerm] = useState<Term | null>();
   const [families, setFamilies] = useState<Family[]>([]);
   const [classes, setClasses] = useState<ClassInfo[]>([]);
+  const [lastRead, setLastRead] = useState<LastRead | null>(null);
   const [message, setMessage] = useState<{ key: TextKey; failed: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -57,12 +61,13 @@ export function Admin({ language, t, onSessionEnded }: Props) {
   sessionEnded.current = onSessionEnded;
 
   const refresh = useCallback(async () => {
-    const [newTerm, newFamilies, newClasses] = await Promise.all([
-      adminApi.term(), adminApi.families(), adminApi.classes(),
+    const [newTerm, newFamilies, newClasses, newLastRead] = await Promise.all([
+      adminApi.term(), adminApi.families(), adminApi.classes(), adminApi.lastRead(),
     ]);
     setTerm(newTerm);
     setFamilies(newFamilies);
     setClasses(newClasses);
+    setLastRead(newLastRead);
   }, []);
 
   const load = useCallback(async () => {
@@ -115,7 +120,7 @@ export function Admin({ language, t, onSessionEnded }: Props) {
       <TermPanel term={term} language={language} t={t} run={run} />
       {term && <StudentPanel term={term} t={t} run={run} />}
       {term && <FamilyPanel families={families} t={t} run={run} sessionEnded={sessionEnded} />}
-      {term && <ClassPanel classes={classes} t={t} run={run} />}
+      {term && <ClassPanel classes={classes} lastRead={lastRead} language={language} t={t} run={run} />}
       <AccountPanel language={language} t={t} run={run} />
     </main>
   );
@@ -288,18 +293,62 @@ function RowProblems({ problems, t }: { problems: RowProblem[]; t: Translate }) 
   );
 }
 
-function ClassPanel({ classes, t, run }: { classes: ClassInfo[]; t: Translate; run: Run }) {
-  const skipped = classes.filter((item) => item.skipped_families.length > 0);
+/** One line per section, with a text for each of its classes. */
+function SectionList({ classes, text, t }: { classes: ClassInfo[]; text: (item: ClassInfo) => string; t: Translate }) {
   const sections = new Map<string, ClassInfo[]>();
   for (const item of classes) {
     const key = `${item.grade}-${item.section}`;
     sections.set(key, [...(sections.get(key) ?? []), item]);
   }
+  return (
+    <ul className="rows">
+      {[...sections.values()].map((items) => (
+        <li key={items[0]!.class_id}>
+          {t("adminClassSection", {
+            grade: items[0]!.grade, section: items[0]!.section, subjects: items.map(text).join(t("listSeparator")),
+          })}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** How current the posts are that families get their answers from. */
+function ReadStatus({ classes, lastRead, language, t }: {
+  classes: ClassInfo[]; lastRead: LastRead | null; language: Language; t: Translate;
+}) {
+  if (!lastRead) return <p>{t("adminNeverRead")}</p>;
+  const outdated = classes.filter((item) => item.outdated);
+  const time = formatTime(language, lastRead.finished_at);
+  return (
+    <>
+      <p>{t(lastRead.status === "failed" ? "adminReadFailed" : "adminLastRead", { time })}</p>
+      {lastRead.failed_accounts.length > 0 && (
+        <p className="warning">{t("adminReadAccounts", { numbers: lastRead.failed_accounts.join(", ") })}</p>
+      )}
+      {outdated.length > 0 && (
+        <details>
+          <summary className="warning">{t("adminOutdated", { count: String(outdated.length) })}</summary>
+          <SectionList classes={outdated} text={(item) => item.subject} t={t} />
+        </details>
+      )}
+      {lastRead.unlinked_courses > 0 && (
+        <p>{t("adminUnlinkedCourses", { count: String(lastRead.unlinked_courses) })}</p>
+      )}
+    </>
+  );
+}
+
+function ClassPanel({ classes, lastRead, language, t, run }: {
+  classes: ClassInfo[]; lastRead: LastRead | null; language: Language; t: Translate; run: Run;
+}) {
+  const skipped = classes.filter((item) => item.skipped_families.length > 0);
 
   return (
     <section>
       <h2>{t("adminClasses")}</h2>
       <p>{classes.length ? t("adminClassTotal", { count: String(classes.length) }) : t("adminNoClasses")}</p>
+      {classes.length > 0 && <ReadStatus classes={classes} lastRead={lastRead} language={language} t={t} />}
       {skipped.length > 0 && (
         <div className="result">
           <p className="warning">{t("adminSkipped")}</p>
@@ -317,16 +366,7 @@ function ClassPanel({ classes, t, run }: { classes: ClassInfo[]; t: Translate; r
       {classes.length > 0 && (
         <details>
           <summary>{t("adminShowClasses")}</summary>
-          <ul className="rows">
-            {[...sections.values()].map((items) => (
-              <li key={items[0]!.class_id}>
-                {t("adminClassSection", {
-                  grade: items[0]!.grade, section: items[0]!.section,
-                  subjects: items.map((item) => `${item.subject} (${item.joined})`).join(t("listSeparator")),
-                })}
-              </li>
-            ))}
-          </ul>
+          <SectionList classes={classes} text={(item) => `${item.subject} (${item.joined})`} t={t} />
         </details>
       )}
       <Upload

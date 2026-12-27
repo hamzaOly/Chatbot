@@ -325,7 +325,7 @@ needs 24 or later. Package versions are pinned, and install scripts are disabled
 On 2026-12-27 the owner asked for a second question, what the children studied today, and
 for a real conversation. `GET /children/{child_id}/lessons` uses the same grants, summary
 window, and three outcomes as homework. How real Classroom posts are divided into lessons
-and homework is decided with the sync in phase 4.
+and homework was decided later, [with the stored posts](#what-counts-as-homework-and-when-a-post-was-published).
 
 Parents can type or use two quick buttons. Keyword rules in the client find the topic and
 the child's first name. A follow-up such as "and Omar?" repeats the previous topic, and a
@@ -493,3 +493,58 @@ so only its owner can read it on disk, and it should be deleted after the upload
 link is the class link with the code added, as in the links Classroom shows teachers. Google's
 API does not return that link itself. The owner tried one on a computer and a phone, and it
 worked (V-37). If it stops working, the class code remains the second way to join.
+
+## Stored Classroom posts, mapped by the class links
+
+On 2026-12-27 the owner confirmed that lessons and homework come from Classroom every day, are
+sorted by section and subject, and are answered from the database. The class links file is also
+the mapping: the course in each stored link is compared with the course links Google returns. A
+separate mapping screen was rejected, because the administrator would enter the same information
+twice. Matching class names at every read was rejected, because a renamed class would move or
+disappear without anyone noticing. Names are used once, to prepare the file for review.
+
+Each read replaces one class's posts in one transaction, so a class that cannot be read keeps its
+earlier posts. Reading only recent posts was rejected for now. Google's lists have no filter by
+date, a full read also notices deleted posts, and it took eight minutes for every course (V-20).
+
+Only the kind, title, link, and time are stored. Descriptions would make answers richer, but they
+are longer and may name students, and the link already leads to them.
+
+## What counts as homework, and when a post was published
+
+Assignments and questions are homework. Materials and announcements are lessons, except an
+announcement that contains the Arabic word for homework, because homework can be announced that
+way. The owner approved this rule. The English word was added for classes taught in English. The
+Arabic word is compared exactly, because "and answer" differs from it only by a hamza. A language
+model was rejected here: it costs money, sends school content outside, and is harder to check.
+
+Google returns when a post was created, not when it was published, and none of 16,169 posts had a
+scheduled time (U-01). A draft written on Sunday and published on Tuesday would therefore appear
+in Sunday's summary, where nobody looks for it anymore. A post that is older than the previous
+read but was not found by it cannot have been published before that read. Its last update time is
+used, or the time of the current read when that is also too old. The first read of a class has
+nothing to compare with and uses the creation time.
+
+## When an answer counts as checked
+
+A parent must be able to tell "no homework" from "nobody looked". A subject counts as checked only
+if its class was read after the latest scheduled time and after the summary's period started.
+Otherwise the answer names the subject, and still shows the posts that are already known. Trusting
+any earlier read was rejected. On Sunday morning it would report no homework, although nothing
+had been read since Friday.
+
+## Trying the read without Google
+
+`app/sync_demo.py` takes invented classes from a JSON file in Google's format and passes them to
+the normal read through simulated replies. The owner can add a post to the file and see it in the
+chat. Writing invented posts directly to the database was rejected, because it would skip the code
+that needs the trial. Test classes in the school's Google accounts were rejected, because the
+trial would then touch real accounts.
+
+## Messages between families and teachers
+
+On 2026-12-27 the owner asked for a chat in which teachers find the conversations of their classes
+in their own account. It extends milestone 3.6, which had only staff access to section content.
+The proposals and open questions are in the
+[phase 3 plan](../implementation/PHASE_3_PLAN.md#36-teachers-and-messages). Nothing about it is
+decided or implemented.

@@ -1,8 +1,8 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "./App";
 import { safeLink } from "./Chat";
-import { formatDate, translate, type TextKey } from "./i18n";
+import { formatDate, formatTime, translate, type TextKey } from "./i18n";
 import ar from "./locales/ar.json";
 import en from "./locales/en.json";
 import { firstName, understand } from "./understand";
@@ -21,8 +21,10 @@ function signedIn() {
   replies["GET /children"] = { body: CHILDREN };
 }
 
-function homework(status: string, assignments: unknown[] = []) {
-  return { body: { status, message: "Server text", assignments, summary_date: DAY } };
+function homework(status: string, assignments: unknown[] = [], more: object = {}) {
+  return { body: {
+    status, message: "Server text", assignments, summary_date: DAY, unverified_subjects: [], updated_at: null, ...more,
+  } };
 }
 
 beforeEach(() => {
@@ -103,7 +105,7 @@ test.each([[401, "signInFailed"], [403, "signInRefused"]] as const)(
 test("shows published homework with its date and source", async () => {
   signedIn();
   replies["GET /children/maya/homework"] = homework("found", [
-    { title: "Equivalent fractions", source_link: "/sources/fractions", published_on: DAY },
+    { subject: "Math", title: "Equivalent fractions", source_link: "/sources/fractions", published_on: DAY },
   ]);
   render(<App />);
   fireEvent.click(await askButton());
@@ -112,6 +114,39 @@ test("shows published homework with its date and source", async () => {
   screen.getByText(translate("ar", "questionHomework", { name: "Maya" }));
   screen.getByText(translate("ar", "foundHomework", { name: "Maya", date: formatDate("ar", DAY) }));
   expect(screen.queryByText("Server text")).toBeNull();
+});
+
+test("names the subject of each post, the subjects that were not checked, and the last update", async () => {
+  signedIn();
+  const updated = "2026-12-27T11:31:00Z";
+  const date = formatDate("ar", DAY);
+  replies["GET /children/maya/homework"] = homework("found", [
+    { subject: "Math", title: "Exercises", source_link: "https://classroom.google.com/c/x/a/1", published_on: DAY },
+    { subject: "Science", title: null, source_link: null, published_on: DAY },
+  ], { unverified_subjects: ["Science", "English"], updated_at: updated });
+  replies["GET /children/omar/homework"] = homework("partial", [], { unverified_subjects: ["Art"], updated_at: updated });
+  replies["GET /children/omar/lessons"] = homework("unverified", [], { unverified_subjects: ["Art", "Math"] });
+  replies["GET /children/maya/lessons"] = homework("no_classes");
+  render(<App />);
+  fireEvent.click(await askButton());
+  const [first, second] = await screen.findAllByRole("listitem");
+  expect(first!.textContent).toBe(`Math: Exercises${translate("ar", "publishedOn", { date })}`);
+  expect(second!.textContent).toBe(`Science: ${ar.untitledPost}${translate("ar", "publishedOn", { date })}`);
+  expect(within(second!).queryByRole("link")).toBeNull();
+  screen.getByText(translate("ar", "notChecked", { subjects: `Science${ar.listSeparator}English` }));
+  screen.getByText(translate("ar", "updatedAt", { time: formatTime("ar", updated) }));
+  expect(formatTime("en", updated)).toContain("14:31");
+
+  fireEvent.click(screen.getByRole("radio", { name: "Omar" }));
+  fireEvent.click(await askButton());
+  await screen.findByText(translate("ar", "partialHomework", { name: "Omar", date }));
+  screen.getByText(translate("ar", "notChecked", { subjects: "Art" }));
+  fireEvent.click(screen.getByRole("button", { name: ar.askLessons }));
+  await screen.findByText(translate("ar", "unverifiedLessons", { name: "Omar" }));
+  expect(screen.queryByText(translate("ar", "notChecked", { subjects: `Art${ar.listSeparator}Math` }))).toBeNull();
+  fireEvent.click(screen.getByRole("radio", { name: "Maya" }));
+  fireEvent.click(screen.getByRole("button", { name: ar.askLessons }));
+  await screen.findByText(translate("ar", "noClasses", { name: "Maya" }));
 });
 
 test("keeps an empty result and a failed check distinct for the selected child", async () => {
@@ -186,7 +221,7 @@ test("links reject script addresses and plain HTTP sites", () => {
 test("the lessons button asks for lessons, not homework", async () => {
   signedIn();
   replies["GET /children/maya/lessons"] = homework("found", [
-    { title: "Mathematics: Fractions", source_link: "/sources/lesson-fractions", published_on: DAY },
+    { subject: "Math", title: "Mathematics: Fractions", source_link: "/sources/lesson-fractions", published_on: DAY },
   ]);
   render(<App />);
   fireEvent.click(await screen.findByRole("button", { name: ar.askLessons }));

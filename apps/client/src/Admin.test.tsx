@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { Family } from "./adminApi";
 import { matchesFamily, rowRanges } from "./Admin";
 import { App } from "./App";
-import { translate } from "./i18n";
+import { formatTime, translate } from "./i18n";
 import ar from "./locales/ar.json";
 
 const TERM = { name: "Fake term", starts_on: "2027-01-31", ends_on: "2027-06-15",
@@ -23,7 +23,9 @@ beforeEach(() => {
   sessionStorage.clear();
   role = "admin";
   calls = [];
-  replies = { "GET /admin/term": TERM, "GET /admin/families": [FAMILY], "GET /admin/classes": [] };
+  replies = {
+    "GET /admin/term": TERM, "GET /admin/families": [FAMILY], "GET /admin/classes": [], "GET /admin/last-read": null,
+  };
   window.google = { accounts: { id: { initialize: vi.fn(), renderButton: vi.fn() } } };
   vi.stubGlobal("confirm", vi.fn(() => true));
   vi.stubGlobal("fetch", async (path: string, init: RequestInit = {}) => {
@@ -164,8 +166,8 @@ test("siblings are found by their father, confirmed, and linked in one step", as
 
 test("class links are saved after confirmation, and classes that failed are listed", async () => {
   replies["GET /admin/classes"] = [
-    { class_id: 1, grade: "5", section: "B", subject: "Math", joined: 2, skipped_families: [] },
-    { class_id: 2, grade: "5", section: "B", subject: "Science", joined: 0, skipped_families: [4, 7] },
+    { class_id: 1, grade: "5", section: "B", subject: "Math", joined: 2, skipped_families: [], outdated: true },
+    { class_id: 2, grade: "5", section: "B", subject: "Science", joined: 0, skipped_families: [4, 7], outdated: true },
   ];
   replies["POST /admin/classes/check"] = {
     problems: [{ row: 3, codes: ["code_mismatch"], same_as_row: null }], changes: null };
@@ -185,6 +187,32 @@ test("class links are saved after confirmation, and classes that failed are list
   fireEvent.click(button(ar.adminSaveClasses));
   await screen.findByText(ar.adminClassesSaved);
   expect(called("POST /admin/classes/import?added=1&updated=2&unchanged=3&removed=4")!.body).toBe(file);
+});
+
+test("the last read shows its time, the classes that missed it, and what families do not see", async () => {
+  const item = { grade: "5", section: "B", joined: 0, skipped_families: [] };
+  replies["GET /admin/classes"] = [
+    { ...item, class_id: 1, subject: "Math", outdated: false }, { ...item, class_id: 2, subject: "Science", outdated: true },
+  ];
+  const first = render(<App />);
+  await screen.findByText(ar.adminNeverRead);
+  expect(screen.queryByText(translate("ar", "adminOutdated", { count: "1" }))).toBeNull();
+  first.unmount();
+
+  const finished = "2026-12-27T11:39:00Z";
+  replies["GET /admin/last-read"] = { finished_at: finished, status: "partial", failed_accounts: [2, 4], unlinked_courses: 6 };
+  const second = render(<App />);
+  await screen.findByText(translate("ar", "adminLastRead", { time: formatTime("ar", finished) }));
+  screen.getByText(translate("ar", "adminReadAccounts", { numbers: "2, 4" }));
+  screen.getByText(translate("ar", "adminOutdated", { count: "1" }));
+  screen.getByText(translate("ar", "adminClassSection", { grade: "5", section: "B", subjects: "Science" }));
+  screen.getByText(translate("ar", "adminUnlinkedCourses", { count: "6" }));
+  second.unmount();
+
+  replies["GET /admin/last-read"] = { finished_at: finished, status: "failed", failed_accounts: [], unlinked_courses: 0 };
+  render(<App />);
+  await screen.findByText(translate("ar", "adminReadFailed", { time: formatTime("ar", finished) }));
+  expect(screen.queryByText(translate("ar", "adminUnlinkedCourses", { count: "0" }))).toBeNull();
 });
 
 test("removals and a new link need confirmation, and a locked family can be unlocked", async () => {

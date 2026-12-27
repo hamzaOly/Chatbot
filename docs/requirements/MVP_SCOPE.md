@@ -13,11 +13,12 @@ Families ask recurring questions after school and may need to open several Class
 - Family onboarding through a private invitation link that works until the end of the term, with one seat per child. The father, the mother, and the student may join with their own Google accounts and get the same access. The first member confirms each child by full four-part name against the term student list. The assistant then guides the family through installing Google Classroom and joining each subject, by invite link or class code. It then offers a subject's study plan or the week's summary for the child's section.
 - All school Classroom courses across all subjects and sections, read through four authorized school accounts. Start with a small pilot across user groups.
 - Section-wide lessons and homework from published announcements, coursework, and materials, with links and daily and weekly summaries. Only the administrator can access the historical weekly archive.
+- Messages between a family and the teacher of a child's subject. The owner added this on 2026-12-27, and its [rules](../implementation/PHASE_3_PLAN.md#36-teachers-and-messages) are not approved yet.
 - One approved read-only Drive folder containing Google Docs and PDFs. When evidence is insufficient, provide the official school phone number for manual follow-up.
 - An admin dashboard for family links and their seats, invitations, access, the term student list upload, each class's invite link and class code, course mappings, the weekly archive, and generalized question statistics. The administrator sends each family link manually, for example through WhatsApp.
 
 ## Deferred
 
-Internal staff documents, individual student assignments, daily history for users, images, automated WhatsApp sending, and past chat history. Source grounding and privacy apply during the pilot.
+Internal staff documents, individual student assignments, daily history for users, images, automated WhatsApp sending, and the history of past questions to the assistant. Source grounding and privacy apply during the pilot.
 
 The schedule is flexible. Use 200 users in the first hour after school as the initial load estimate. See the [architecture](../architecture/SYSTEM_OVERVIEW.md) and [privacy rules](../security/PRIVACY_AND_ACCESS_CONTROL.md).

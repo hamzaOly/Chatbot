@@ -86,6 +86,7 @@ class ClassImportTests(ClassCase):
             ({4: "no"}, ["code_invalid", "code_mismatch"]), ({4: "another1"}, ["code_mismatch"]),
             ({1: "Z"}, ["section_unknown"]),
             ({3: "http://classroom.google.com/c/a"}, ["link_invalid"]),
+            ({3: "https://classroom.google.com/c/?cjc=fakema1"}, ["link_invalid"]),
             ({3: "https://classroom.google.com.evil.test/c/a"}, ["link_invalid"]),
             ({3: "https://user@classroom.google.com/c/a"}, ["link_invalid"]),
             ({3: "https://[bad/c/a"}, ["link_invalid"]),

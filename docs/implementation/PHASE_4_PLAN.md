@@ -50,6 +50,7 @@ Posts are stored as readable text, because they are published to a whole class. 
 - An announcement that describes both the lesson and the homework appears only as homework.
 - Nothing is read between Friday 08:30 and Sunday 14:30. Questions on Saturday, and on Sunday before the first read, are therefore answered with "could not be checked". Milestone 4.4 replaces this with the weekly summary.
 - Until 4.3, someone has to run the command. Answers turn into "could not be checked" 30 minutes after a missed read time.
+- After an update of the site, a page that is already open keeps the old version until it is reloaded. The server also sends the page without a caching rule, so a browser may reuse an older copy for a while. This is corrected before the site is hosted (U-20).
 
 ## Before the First Real Read
 

@@ -2,7 +2,7 @@
 
 [Delivery plan](DELIVERY_PLAN.md) · [Sign-in and invitations](../workflows/ACCESS_AND_INVITATIONS.md) · [Privacy and access control](../security/PRIVACY_AND_ACCESS_CONTROL.md) · [Phase 2 plan](PHASE_2_PLAN.md)
 
-**Status:** The owner approved the rules on 2026-12-27. All milestones are implemented and tested with invented names. The live trial of 3.6 is not confirmed yet (U-19). Each installation, migration, and use of real student data needs its own approval. The Android part of milestone 2.6 is postponed and does not block this phase.
+**Status:** The owner approved the rules on 2026-12-27. All milestones are implemented and tested with invented names. The live trial of 3.6 worked on 2026-12-28 (V-45). Each installation, migration, and use of real student data needs its own approval. The Android part of milestone 2.6 is postponed and does not block this phase.
 
 ## Goal
 
@@ -87,7 +87,7 @@ Start with 3.1 to 3.3, using local commands for administration. They prove the a
 
 **Live test and clearer uploads:** on 2026-12-27 the owner ran the flow with invented data: the student list, the siblings' family, a second account joining it, and the class links (V-38). Saving was hard to find, because its button appeared only after a successful check, and a file uploaded in the wrong section was reported as many wrong rows. The save buttons are now always shown, and the wrong file is named beside them (V-39). 181 API tests and 48 client tests pass. The owner then completed the guided enrollment of one child from the second account. Both subjects were saved as joined.
 
-**Result of 3.6:** on 2026-12-27 the messages were implemented in `app/messages.py`, and in `Messages.tsx` and `AdminMessages.tsx` in `apps/client/src/`. Migration `0006` is applied to `al_safwa_dev`, which kept its existing records. 230 API tests and 65 client tests pass (V-43, V-44). Nothing was installed. The owner then reported that the trial worked, but the local database holds no teacher or message from it. A teacher's sign-in with a real Google account is therefore not confirmed yet (U-19).
+**Result of 3.6:** on 2026-12-27 the messages were implemented in `app/messages.py`, and in `Messages.tsx` and `AdminMessages.tsx` in `apps/client/src/`. Migration `0006` is applied to `al_safwa_dev`, which kept its existing records. 230 API tests and 65 client tests pass (V-43, V-44). Nothing was installed. The first report of a successful trial had left no teacher or message in the local database, so the trial was repeated. On 2026-12-28 a teacher signed in with a real Google account, received a family's message, and answered it (V-45).
 
 ## 3.6 Teachers and Messages
 

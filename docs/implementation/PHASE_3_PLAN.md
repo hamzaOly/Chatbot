@@ -91,7 +91,7 @@ Start with 3.1 to 3.3, using local commands for administration. They prove the a
 ## Before Real Student Data
 
 - The owner approves the Excel template and how long lists and family records are kept.
-- The public privacy policy describes student names, family links, and students who sign in. The owner reviews it before it is published.
+- The public privacy policy describes student names, family links, and students who sign in. The owner reviews it before it is published. The [draft](../security/PRIVACY_POLICY_DRAFT.md) lists the approved retention periods and the deletion features that are still missing.
 - The school confirms that students may sign in. Google may restrict sign-in for supervised children's accounts, so this is checked with one test account.
 - Hosting is chosen. Families cannot open a link to a local address.
 

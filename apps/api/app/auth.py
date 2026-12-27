@@ -24,7 +24,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from .crypto import DecryptionError, TokenCipher, load_cipher
 from .db import make_engine, make_session_factory
-from .models import AppUser, AuditEvent, SignInNonce, UserSession
+from .models import AppUser, AuditEvent, FamilyMember, SignInNonce, UserSession
 
 
 AMMAN = ZoneInfo("Asia/Amman")
@@ -130,6 +130,15 @@ class UserInfo:
     status: str
     email: str
     last_sign_in_at: datetime | None
+
+
+@dataclass(frozen=True)
+class AccountInfo:
+    user_id: int
+    role: str
+    status: str
+    last_sign_in_at: datetime | None
+    family_ids: list[int]
 
 
 @dataclass
@@ -361,6 +370,35 @@ class Auth:
                 details={"revoked": count},
             ))
         return count
+
+    def find_accounts(self, email: str) -> list[AccountInfo]:
+        """Accounts with exactly this email. Emails are encrypted, so each one is compared."""
+        wanted = email.strip().casefold()
+        with self.sessions() as session:
+            found = []
+            for user in session.scalars(select(AppUser).order_by(AppUser.id)):
+                try:
+                    if self.cipher.decrypt(user.encrypted_email).value.casefold() != wanted:
+                        continue
+                except DecryptionError:
+                    continue
+                families = session.scalars(
+                    select(FamilyMember.family_id).where(FamilyMember.user_id == user.id)
+                    .order_by(FamilyMember.family_id)
+                )
+                found.append(AccountInfo(user.id, user.role, user.status, user.last_sign_in_at, list(families)))
+            return found
+
+    def delete_user(self, actor_id: int | None, user_id: int) -> None:
+        """Delete an account with its sessions and family membership. Audit events keep only its number."""
+        if actor_id == user_id:
+            raise PermissionError("An administrator cannot delete their own account.")
+        with self.sessions.begin() as session:
+            user = session.get(AppUser, user_id, with_for_update=True)
+            if user is None:
+                raise LookupError(user_id)
+            session.delete(user)
+            session.add(AuditEvent(actor_user_id=actor_id, action="delete_user", details={"user_id": user_id}))
 
     def promote_to_admin(self, user_id: int) -> None:
         """Used by the local command. Existing sessions end so the next sign-in gets 12 hours."""

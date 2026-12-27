@@ -20,12 +20,13 @@ from .auth import AMMAN, NO_STORE, Auth, SignedInUser, mask_email
 from .crypto import SecretKeyError, TokenCipher, load_cipher
 from .db import make_engine, make_session_factory
 from .models import AppUser, AuditEvent, Family, FamilyChild, FamilyMember, Section, Student, Term
-from .names import NameIndex, load_name_index
+from .names import NameIndex, load_name_index, normalize
 
 
 EXTRA_ACCOUNTS = 2
 MAX_FAILED_ATTEMPTS = 3
 MAX_SEATS = 20
+MAX_FOUND_STUDENTS = 20
 DEFAULT_PUBLIC_URL = "http://localhost:8000"
 
 InvitationStatus = Literal[
@@ -72,6 +73,11 @@ class ChildInfo:
     grade: str
     section: str
     name: str = field(repr=False)
+
+
+@dataclass(frozen=True)
+class FoundStudent(ChildInfo):
+    family_id: int | None
 
 
 @dataclass(frozen=True)
@@ -308,6 +314,30 @@ class Families:
                 .order_by(Student.id)
             )
             return [tuple(row) for row in rows]
+
+    def search_students(self, text: str) -> list[FoundStudent]:
+        """Current students whose name contains every typed word, for the administrator only.
+
+        The stored hash finds only full names, so this reads the names of the whole term.
+        """
+        words = [word for word in map(normalize, text.split()) if word]
+        if sum(map(len, words)) < 2:
+            return []
+        found = []
+        with self.sessions() as session:
+            for student, section, family_id in session.execute(
+                select(Student, Section, FamilyChild.family_id)
+                .join(Section, Section.id == Student.section_id)
+                .outerjoin(FamilyChild, FamilyChild.student_id == Student.id)
+                .where(Student.term_id == self._open_term(session).id)
+            ):
+                name = self.cipher.decrypt(student.encrypted_name).value
+                if all(word in normalize(name) for word in words):
+                    found.append(FoundStudent(student.id, section.grade, section.name, name, family_id))
+        # A full name gives only its owners, not longer or similar names with the same words.
+        found = [item for item in found if normalize(item.name) == normalize(text)] or found
+        found.sort(key=lambda item: (normalize(item.name), item.student_id))
+        return found[:MAX_FOUND_STUDENTS]
 
     def link_child(self, family_id: int, student_id: int, actor_id: int | None = None) -> None:
         """Link one student directly, for example when two students share a full name."""

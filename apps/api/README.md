@@ -149,6 +149,23 @@ Set the term and import its list first. Run from `apps/api` with `DATABASE_URL` 
 | `find-student NAME` and `link-child FAMILY STUDENT` | Links the right student when two share a full name. |
 | `carry-over` | Moves families to the current term by exact full name, and lists the families to review. |
 
+## Delete Records After Their Retention Period
+
+Run from `apps/api` with `DATABASE_URL` set. `check` deletes nothing. `delete` shows the same counts and deletes only after `yes`. Deleted records cannot be restored.
+
+```bash
+"$venv_dir/bin/python" -m app.retention check
+"$venv_dir/bin/python" -m app.retention delete
+```
+
+| Record | Due |
+|---|---|
+| Student list and its families | 120 days after the term ends, or when every family has moved to a later term. |
+| Account | 365 days after its last Google sign-in. |
+| Audit event | 365 days after it was recorded. |
+
+Nothing runs on a schedule yet. To delete one account on request, use the [dashboard](../client/README.md).
+
 ## Link the Reader Accounts
 
 The routes below exist when `ADMIN_SETUP_KEY` or `SIGNIN_CLIENT_ID` is set. With sign-in on, every route except the Google callback needs an administrator session. Without sign-in, they answer only clients on `127.0.0.1` and need `ADMIN_SETUP_KEY` as a bearer token. The Google callback always answers only `127.0.0.1`.

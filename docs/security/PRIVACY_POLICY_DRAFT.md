@@ -66,15 +66,15 @@ These sections are added to the published policy, or replace the section with th
 
 ## What Must Be True Before Publishing
 
-The text above promises things the system does not do yet.
+The text above promises some things the system does not do yet.
 
 | Promise | State |
 |---|---|
 | Names and emails are encrypted, links and session keys are hashed, and access is checked on every request. | Implemented and tested with invented data (V-22, V-26 to V-29). |
 | The Excel file and typed names are not stored. | Implemented. |
 | Chat questions stay on the device. | True for the keyword rules. The text must change before a language model is added. |
-| Old lists, families, inactive accounts, and old records are deleted on time. | **Missing.** Nothing is deleted automatically today, except short-lived sign-in values. |
-| The administrator can delete an account on request. | **Missing.** An account can be disabled but not deleted from the dashboard. |
+| Old lists, families, inactive accounts, and old records are deleted on time. | **Partly.** A local command shows what is due and deletes it after confirmation (V-31). Nothing runs on a schedule yet. That is set up with hosting. |
+| The administrator can delete an account on request. | Implemented and tested with invented data (V-31). A student is deleted by importing the list without them. |
 | The administrator can show the information held about a person. | **Missing.** The dashboard shows families and children, but not one person's full record. |
 | Backups are kept for 30 days. | **Open** until hosting is chosen. Nothing is backed up today. |
 | Data is stored on the school's server. | **Open.** Development runs on the owner's computer, which is not a school server. |

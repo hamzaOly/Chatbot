@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { Family } from "./adminApi";
-import { rowRanges } from "./Admin";
+import { matchesFamily, rowRanges } from "./Admin";
 import { App } from "./App";
 import { translate } from "./i18n";
 import ar from "./locales/ar.json";
@@ -140,14 +140,18 @@ test("removals and a new link need confirmation, and a locked family can be unlo
 });
 
 test("links a student who shares a name, and explains a refusal", async () => {
-  replies["POST /admin/students/find"] = [{ student_id: 21, grade: "5", section: "A" }, { student_id: 22, grade: "5", section: "B" }];
+  replies["POST /admin/students/find"] = [
+    { student_id: 21, name: "Shared Name", grade: "5", section: "A", family_id: 4 },
+    { student_id: 22, name: "Shared Name", grade: "5", section: "B", family_id: null },
+  ];
   replies["POST /admin/families/7/children"] = refused("student_taken");
   render(<App />);
   const input = await screen.findByLabelText(ar.adminAddChild);
   fireEvent.change(input, { target: { value: "Shared Name Of Two" } });
   fireEvent.submit(input.closest("form")!);
-  const name = translate("ar", "adminLinkStudent", { grade: "5", section: "B" });
+  const name = translate("ar", "adminLinkStudent", { name: "Shared Name", grade: "5", section: "B" });
   fireEvent.click(await screen.findByRole("button", { name, hidden: true }));
+  screen.getByText(translate("ar", "adminInFamily", { name: "Shared Name", grade: "5", section: "A", id: "4" }));
   await screen.findByText(ar.error_student_taken);
   expect(JSON.parse(called("POST /admin/families/7/children")!.body as string)).toEqual({ student_id: 22 });
 });
@@ -163,6 +167,38 @@ test("search finds a family by child, and locked families come first", async () 
   fireEvent.change(screen.getByRole("searchbox"), { target: { value: "maya" } });
   expect(headings()).toHaveLength(1);
   expect(headings()[0]).toContain(translate("ar", "adminFamily", { id: "7" }));
+  fireEvent.change(screen.getByRole("searchbox"), { target: { value: "nobody" } });
+  screen.getByText(ar.adminNoMatch);
+});
+
+test("search ignores spelling variants, word order, and the kind of digits", () => {
+  // Invented Arabic names, written as code points because repository files are in English.
+  const alef = "\u0627", hamza = "\u0623", rest = "\u062d\u0645\u062f";
+  const family = { ...FAMILY, label: "Bus 12", children: [{ ...FAMILY.children[0]!, name: `${hamza}${rest} Sami Fakename` }] };
+  const heading = translate("ar", "adminFamily", { id: "7" });
+  for (const text of ["", " ", `${alef}${rest}`, `fakename ${alef}${rest}`, "7", "\u0667", heading, "bus", "12"]) {
+    expect(matchesFamily(family, heading, text), text).toBe(true);
+  }
+  for (const text of ["70", "8", "bus nobody"]) expect(matchesFamily(family, heading, text), text).toBe(false);
+});
+
+test("an account is found by its full email and deleted after confirmation", async () => {
+  replies["POST /admin/accounts/find"] = [
+    { user_id: 3, role: "parent", status: "active", last_sign_in_at: "2027-03-01T09:00:00Z", family_ids: [7] }];
+  vi.mocked(window.confirm).mockReturnValue(false);
+  render(<App />);
+  const input = await screen.findByLabelText(ar.adminEmail);
+  fireEvent.change(input, { target: { value: "parent@example.test" } });
+  fireEvent.submit(input.closest("form")!);
+  const remove = await screen.findByRole("button", { name: ar.adminDeleteAccount });
+  expect(JSON.parse(called("POST /admin/accounts/find")!.body as string)).toEqual({ email: "parent@example.test" });
+  fireEvent.click(remove);
+  expect(called("POST /admin/accounts/3/delete")).toBeUndefined();
+  vi.mocked(window.confirm).mockReturnValue(true);
+  fireEvent.click(remove);
+  await screen.findByText(ar.adminAccountDeleted);
+  expect(called("POST /admin/accounts/3/delete")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: ar.adminDeleteAccount })).toBeNull();
 });
 
 test("without a term only the term form is shown", async () => {

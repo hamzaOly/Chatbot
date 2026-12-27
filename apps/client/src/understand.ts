@@ -7,8 +7,9 @@ export type Meaning = { children: Child[]; topics: Topic[] } | { reply: SmallTal
 const letters: Record<string, string> = Object.assign({}, ...vocabularies.map((item) => item.letters));
 
 /** Remove marks and unify spelling variants, so common ways to write a word compare equal. */
-function normalize(text: string) {
-  const plain = text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
+export function normalize(text: string) {
+  const plain = text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase()
+    .replace(/[\u0660-\u0669]/g, (digit) => String(digit.charCodeAt(0) - 0x660)); // Arabic digits
   return Array.from(plain, (letter) => letters[letter] ?? letter).join("");
 }
 

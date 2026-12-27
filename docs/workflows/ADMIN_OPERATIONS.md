@@ -7,6 +7,7 @@
 | Import the term student list | At the start of each term, clean and standardize the Excel file and make edits in Excel. Upload updated copies from the dashboard. The required fields are full four-part name, grade, and section. |
 | Upload class invitations | After preparing the Classroom classes, upload each class's invite link and class code, linked to its section and subject. Update them when a class changes. |
 | Manage family links | Create one private link per family with one seat per child and send it manually, for example through WhatsApp. Add a seat when a family has another child at the school. See how many accounts joined, remove an account or a child confirmed by mistake, replace a lost or forwarded link, and unlock links locked after failed name attempts. Link the right student when two share a full name. |
+| Delete records | On a verified request, find the account by its full email and delete it. Also replace the family link if the person still has it. Run the retention command after each term's families have moved, and again 120 days after the term ends. |
 | Manage staff invitations | Send staff invitations and set staff section grants. |
 | Map Classroom courses | Review the inventory from all four accounts and approve grade, section, and subject mappings. Flag ambiguous mappings for review. |
 | Approve documents | Files placed in the approved Drive folder are approved sources. The reader has read-only access. Store question statistics within the application. |

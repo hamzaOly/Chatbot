@@ -15,7 +15,10 @@ export interface Family {
   in_current_term: boolean; children: FamilyChild[]; members: { user_id: number; email: string }[];
 }
 export interface NewLink { family_id: number; link: string }
-export interface FoundStudent { student_id: number; grade: string; section: string }
+export interface FoundStudent extends FamilyChild { family_id: number | null }
+export interface Account {
+  user_id: number; role: string; status: string; last_sign_in_at: string | null; family_ids: number[];
+}
 export interface CarryOver { families: number; children: number; families_to_review: number[] }
 
 const family = (id: number) => `/admin/families/${id}`;
@@ -30,6 +33,8 @@ export const adminApi = {
     return request<Term>(`/admin/students/import?${query}`, "POST", file);
   },
   findStudents: (name: string) => request<FoundStudent[]>("/admin/students/find", "POST", { name }),
+  findAccounts: (email: string) => request<Account[]>("/admin/accounts/find", "POST", { email }),
+  deleteAccount: (id: number) => request<unknown>(`/admin/accounts/${id}/delete`, "POST"),
   families: () => request<Family[]>("/admin/families"),
   createFamily: (seats: number, label: string) =>
     request<NewLink>("/admin/families", "POST", { seats, label: label || null }),

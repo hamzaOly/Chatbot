@@ -10,7 +10,7 @@ from app.auth import Auth
 from app.main import create_app
 from app.models import AppUser, AuditEvent, UserSession
 from app.student_list import MAX_FILE_BYTES
-from test_families import LINA, MAYA, OMAR, OTHER, SHARED, STUDENTS, FamilyCase
+from test_families import LINA, MAYA, MAYA_VARIANT, OMAR, OTHER, SHARED, STUDENTS, FamilyCase
 
 ORIGIN = {"Origin": "http://localhost:8000"}
 
@@ -53,6 +53,7 @@ class AdminRouteTests(FamilyCase):
             ("POST", "/families/carry-over"), ("POST", "/families/1/link"), ("POST", "/families/1/unlock"),
             ("POST", "/families/1/seats"), ("POST", "/families/1/children"),
             ("POST", "/families/1/children/1/remove"), ("POST", "/families/1/members/1/remove"),
+            ("POST", "/accounts/find"), ("POST", "/accounts/1/delete"),
         ]
         for method, path in paths:
             with self.subTest(path=path, method=method):
@@ -146,3 +147,42 @@ class AdminRouteTests(FamilyCase):
             actors = {event.actor_user_id for event in session.scalars(
                 select(AuditEvent).where(AuditEvent.action.in_(["create_family", "unlock_family", "remove_child"])))}
         self.assertEqual(actors, {9})
+
+    def test_student_search_accepts_part_of_a_name_and_spelling_variants(self):
+        family = self.families.create(1)
+        self.submit(family.token, 1, MAYA)
+
+        def names(text):
+            return [item["name"] for item in self.post("/students/find", {"name": text}).json()]
+
+        first, father = MAYA_VARIANT.split()[:2]
+        for text in (MAYA_VARIANT, first, f"{father} {first}"):
+            self.assertEqual(names(text), [MAYA])
+        self.assertEqual(names("sami adam"), [LINA, OMAR])
+        self.assertEqual(names("lina omar"), [])
+        for short in ("a", " . ", "-"):
+            self.assertEqual(names(short), [])
+        taken, = self.post("/students/find", {"name": first}).json()
+        free, = self.post("/students/find", {"name": "omar"}).json()
+        self.assertEqual((taken["family_id"], free["family_id"]), (family.family_id, None))
+
+    def test_deleting_an_account_ends_its_access_and_keeps_the_family(self):
+        token = self.families.create(1).token
+        self.submit(token, 1, MAYA)
+        self.submit(token, 2, MAYA)
+        found = self.post("/accounts/find", {"email": " USER1@example.test "})
+        self.assertEqual(found.json(), [
+            {"user_id": 1, "role": "parent", "status": "active", "last_sign_in_at": None, "family_ids": [1]}])
+        self.assertEqual(self.post("/accounts/find", {"email": "user@example.test"}).json(), [])
+
+        parent = {"Authorization": "Bearer session-1"}
+        self.assertEqual(len(self.client.get("/children", headers=parent).json()), 1)
+        self.assertEqual(self.post("/accounts/1/delete").json(), {"done": True})
+        self.assertEqual(self.client.get("/children", headers=parent).status_code, 401)
+        self.assertEqual((self.members(), self.child_count()), ([(1, 2)], 1))
+        self.assertEqual(self.post("/accounts/find", {"email": "user1@example.test"}).json(), [])
+        self.assertEqual(self.post("/accounts/1/delete").json()["detail"], {"code": "no_account"})
+        self.assertEqual(self.post("/accounts/9/delete").json()["detail"], {"code": "own_account"})
+        with self.sessions() as session:
+            event = session.scalar(select(AuditEvent).where(AuditEvent.action == "delete_user"))
+        self.assertEqual((event.actor_user_id, event.details), (9, {"user_id": 1}))

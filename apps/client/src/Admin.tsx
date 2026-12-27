@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { adminApi, type CheckedList, type Family, type FoundStudent, type NewLink, type RowProblem, type Term } from "./adminApi";
+import { adminApi, type Account, type CheckedList, type Family, type FoundStudent, type NewLink, type RowProblem, type Term } from "./adminApi";
 import { ApiError } from "./api";
 import { codeKey, formatDate, type Language, type TextKey } from "./i18n";
+import { normalize } from "./understand";
 
 type Translate = (key: TextKey, values?: Record<string, string>) => string;
 /** Runs one change, shows its result, and returns undefined when it failed. */
@@ -27,6 +28,18 @@ export function rowRanges(rows: number[]) {
     else ranges.push([row, row]);
   }
   return ranges.map(([from, to]) => (from === to ? `${from}` : `\u2066${from}-${to}\u2069`)).join(", ");
+}
+
+/** The server returns at most this many students for one search. */
+const MAX_FOUND_STUDENTS = 20;
+
+/** Every typed word must appear in the family's number, label, or children, in any order. */
+export function matchesFamily(family: Family, heading: string, search: string) {
+  const text = [heading, family.label ?? "", ...family.children.map((child) => child.name)]
+    .map((item) => normalize(item).replace(/\s+/g, "")).join(" ");
+  return normalize(search).split(/\s+/).filter(Boolean).every((word) =>
+    // A short number means the family's number, so 1 does not also find 10.
+    /^\d+$/.test(word) ? String(family.family_id) === word || normalize(family.label ?? "").includes(word) : text.includes(word));
 }
 
 export function Admin({ language, t, onSessionEnded }: Props) {
@@ -92,6 +105,7 @@ export function Admin({ language, t, onSessionEnded }: Props) {
       <TermPanel term={term} language={language} t={t} run={run} />
       {term && <StudentPanel term={term} t={t} run={run} />}
       {term && <FamilyPanel families={families} t={t} run={run} />}
+      <AccountPanel language={language} t={t} run={run} />
     </main>
   );
 }
@@ -256,10 +270,8 @@ function FamilyPanel({ families, t, run }: { families: Family[]; t: Translate; r
     }
   }
 
-  const words = search.trim().toLowerCase();
   const shown = families
-    .filter((family) => !words || String(family.family_id) === words
-      || [family.label ?? "", ...family.children.map((child) => child.name)].some((text) => text.toLowerCase().includes(words)))
+    .filter((family) => matchesFamily(family, t("adminFamily", { id: String(family.family_id) }), search))
     .sort((a, b) => Number(b.locked) - Number(a.locked) || b.family_id - a.family_id);
 
   return (
@@ -302,7 +314,7 @@ function FamilyPanel({ families, t, run }: { families: Family[]; t: Translate; r
         <input className="search" type="search" value={search} aria-label={t("adminSearch")}
           placeholder={t("adminSearch")} onChange={(event) => setSearch(event.target.value)} />
       )}
-      {shown.length === 0 && <p>{t("adminNoFamilies")}</p>}
+      {shown.length === 0 && <p>{t(families.length > 0 ? "adminNoMatch" : "adminNoFamilies")}</p>}
       {shown.map((family) => <FamilyCard key={family.family_id} family={family} t={t} run={run} onLink={show} />)}
     </section>
   );
@@ -386,16 +398,66 @@ function FamilyCard({ family, t, run, onLink }: {
         </form>
         {found?.length === 0 && <p>{t("adminNotFound")}</p>}
         <div className="buttons">
-          {found?.map((student) => (
-            <button key={student.student_id} onClick={() => void add(student.student_id)}>
-              {t("adminLinkStudent", { grade: student.grade, section: student.section })}
-            </button>
-          ))}
+          {found?.map((student) => {
+            const { name: full, grade, section } = student;
+            return student.family_id === null
+              ? <button key={student.student_id} onClick={() => void add(student.student_id)}>
+                  {t("adminLinkStudent", { name: full, grade, section })}
+                </button>
+              : <span key={student.student_id}>
+                  {t("adminInFamily", { name: full, grade, section, id: String(student.family_id) })}
+                </span>;
+          })}
         </div>
+        {found?.length === MAX_FOUND_STUDENTS && <p>{t("adminManyFound")}</p>}
         <button onClick={() => {
           if (window.confirm(t("adminConfirmReplace"))) void run(() => adminApi.replaceLink(id), null).then(onLink);
         }}>{t("adminReplace")}</button>
       </details>
     </article>
+  );
+}
+
+function AccountPanel({ language, t, run }: { language: Language; t: Translate; run: Run }) {
+  const [email, setEmail] = useState("");
+  const [found, setFound] = useState<Account[] | null>(null);
+
+  async function find(event: FormEvent) {
+    event.preventDefault();
+    setFound(null);
+    const result = await run(() => adminApi.findAccounts(email), null);
+    if (result) setFound(result);
+  }
+
+  async function remove(id: number) {
+    if (!window.confirm(t("adminConfirmAccount"))) return;
+    if ((await run(() => adminApi.deleteAccount(id), "adminAccountDeleted")) === undefined) return;
+    setFound(null);
+    setEmail("");
+  }
+
+  return (
+    <section>
+      <h2>{t("adminAccounts")}</h2>
+      <form className="fields" onSubmit={(event) => void find(event)}>
+        <label>{t("adminEmail")}
+          <input required type="email" dir="ltr" maxLength={320} value={email}
+            onChange={(event) => { setEmail(event.target.value); setFound(null); }} />
+        </label>
+        <button>{t("adminFind")}</button>
+      </form>
+      {found?.length === 0 && <p>{t("adminNoAccount")}</p>}
+      <ul className="rows">
+        {found?.map((account) => (
+          <li key={account.user_id}>
+            <span>{t(account.role === "admin" ? "adminAccountAdmin" : "adminAccount", {
+              id: String(account.user_id), families: account.family_ids.join(", ") || "-",
+              date: account.last_sign_in_at ? formatDate(language, account.last_sign_in_at.slice(0, 10), true) : "-",
+            })}</span>
+            <button onClick={() => void remove(account.user_id)}>{t("adminDeleteAccount")}</button>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

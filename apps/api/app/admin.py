@@ -1,4 +1,4 @@
-"""Administrator routes for the term, the student list, and families."""
+"""Administrator routes for the term, the student list, families, and account deletion."""
 
 from datetime import date
 from typing import Annotated, Any
@@ -31,6 +31,10 @@ class FamilyRequest(SeatsRequest):
 
 class FindRequest(BaseModel):
     name: str = Field(min_length=1, max_length=200)
+
+
+class AccountRequest(BaseModel):
+    email: str = Field(min_length=3, max_length=320)
 
 
 class ChildRequest(BaseModel):
@@ -110,10 +114,7 @@ def admin_router(families: Families, auth: Auth) -> APIRouter:
     @router.post("/students/find")
     def find(body: FindRequest) -> Any:
         try:
-            return [
-                {"student_id": student_id, "grade": grade, "section": section}
-                for student_id, grade, section in families.find_students(body.name)
-            ]
+            return families.search_students(body.name)
         except FamilyError as error:
             raise _refused(error) from None
 
@@ -170,5 +171,18 @@ def admin_router(families: Families, auth: Auth) -> APIRouter:
     @router.post("/families/{family_id}/members/{user_id}/remove")
     def remove_member(family_id: int, user_id: int, admin: Admin) -> Any:
         return change(families.remove_member, family_id, user_id, admin.user_id)
+
+    @router.post("/accounts/find")
+    def find_accounts(body: AccountRequest) -> Any:
+        return auth.find_accounts(body.email)
+
+    @router.post("/accounts/{user_id}/delete")
+    def delete_account(user_id: int, admin: Admin) -> Any:
+        try:
+            auth.delete_user(admin.user_id, user_id)
+        except (LookupError, PermissionError) as error:
+            code = "no_account" if isinstance(error, LookupError) else "own_account"
+            raise HTTPException(status_code=409, detail={"code": code}, headers=NO_STORE) from None
+        return {"done": True}
 
     return router

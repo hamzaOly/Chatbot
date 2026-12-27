@@ -420,3 +420,27 @@ would leave a readable copy of student names on disk.
 
 The server sends short codes for refusals and bad rows, and the client shows the text in
 Arabic or English.
+
+## Dashboard search by part of a name
+
+The keyed hash finds only a full name, so the administrator's student search decrypts the
+names of the current term and compares the typed words. A school's list is small enough for
+this. Storing hashes of name parts was rejected, because common first names would be easy to
+recognize by how often they repeat. Families still confirm a child only by the full name.
+
+## Retention and account deletion
+
+The owner approved the periods in the [privacy policy draft](../security/PRIVACY_POLICY_DRAFT.md).
+A list is due 120 days after its term, or earlier when every family has moved to a later
+term. Terms and sections stay, because they hold no personal information.
+
+A local command shows the counts, asks for confirmation, and deletes in one transaction only
+if the counts are unchanged. The preview runs the same deletion and undoes it, so the two
+cannot disagree. A schedule is added with hosting, because it needs a machine that is always on.
+
+The administrator finds an account by its full email, as given in the deletion request. A
+list of masked emails was rejected, because two people can look the same in it. Deletion also
+removes the family membership, while the family and its children stay. A deleted person can
+sign in again as a new parent without access, and needs a working family link to join again.
+This also applies to a disabled account, so an account that must stay blocked is disabled
+rather than deleted.

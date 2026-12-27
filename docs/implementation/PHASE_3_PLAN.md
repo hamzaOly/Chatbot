@@ -79,6 +79,8 @@ Start with 3.1 to 3.3, using local commands for administration. They prove the a
 
 **Result of 3.4:** on 2026-12-27 the Arabic dashboard was implemented in `app/admin.py` and `apps/client/src/Admin.tsx`. It sets the term, checks and imports the Excel list, and manages families, locked links, and accounts. It can also remove a child confirmed by mistake. 154 API tests and 37 client tests pass (V-29). The owner opened the dashboard with a real account and checked two files. Both were refused because of their columns, so the import now also accepts the grade and section in one column. No installation or migration was needed.
 
+**Deletion and search:** on 2026-12-27 the owner approved the retention periods. `app/retention.py` deletes what is due after confirmation, and the dashboard deletes an account found by its full email. The dashboard searches now accept part of a name and spelling variants. 163 API tests and 39 client tests pass (V-31, V-32). No installation or migration was needed.
+
 ## Tests
 
 - A bad column, an empty field, a duplicate row, or an unknown grade is reported, and the current list stays unchanged.
@@ -91,7 +93,7 @@ Start with 3.1 to 3.3, using local commands for administration. They prove the a
 ## Before Real Student Data
 
 - The owner approves the Excel template and how long lists and family records are kept.
-- The public privacy policy describes student names, family links, and students who sign in. The owner reviews it before it is published. The [draft](../security/PRIVACY_POLICY_DRAFT.md) lists the approved retention periods and the deletion features that are still missing.
+- The public privacy policy describes student names, family links, and students who sign in. The owner reviews it before it is published. The [draft](../security/PRIVACY_POLICY_DRAFT.md) lists the approved retention periods and what is still missing.
 - The school confirms that students may sign in. Google may restrict sign-in for supervised children's accounts, so this is checked with one test account.
 - Hosting is chosen. Families cannot open a link to a local address.
 

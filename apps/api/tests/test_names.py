@@ -1,7 +1,7 @@
 import unittest
 
 from app.crypto import SecretKeyError
-from app.names import NameIndex, is_plausible_name, name_parts, normalize
+from app.names import NameIndex, father_names, is_plausible_name, name_parts, normalize
 
 LETTERS = {
     "a": "ALEF", "A": "ALEF WITH HAMZA ABOVE", "I": "ALEF WITH HAMZA BELOW", "~": "ALEF WITH MADDA ABOVE",
@@ -51,6 +51,16 @@ class NameTests(unittest.TestCase):
         self.assertTrue(is_plausible_name("Maya Al-Fake"))
         for text in ("Maya 0790000000", "Maya <b>", "=Maya", "maya@example.test"):
             self.assertFalse(is_plausible_name(text), text)
+
+    def test_father_names_keep_two_word_names_together(self):
+        for name, expected in (
+            ("sarT AHmd slym mSxfY", ["AHmd", "slym", "mSxfY"]),
+            ("sarT ebd allh slym mSxfY", ["ebd allh", "slym", "mSxfY"]),
+            ("ebd allh AHmd slym mSxfY", ["AHmd", "slym", "mSxfY"]),
+            ("sarT nwr aldyn abw smyr mSxfY", ["nwr aldyn", "abw smyr", "mSxfY"]),
+        ):
+            with self.subTest(name):
+                self.assertEqual(father_names(arabic(name)), [arabic(part) for part in expected])
 
     def test_the_hash_depends_on_the_key_and_hides_both(self):
         other = NameIndex(b"o" * 32)

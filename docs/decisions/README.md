@@ -444,3 +444,31 @@ removes the family membership, while the family and its children stay. A deleted
 sign in again as a new parent without access, and needs a working family link to join again.
 This also applies to a disabled account, so an account that must stay blocked is disabled
 rather than deleted.
+
+## Siblings found by the father's name
+
+The administrator starts a family with the father's name. The names after the student's own
+name are the father, the grandfather, and the family, so students with all three equal are
+shown together as probable siblings. The administrator confirms them, and the family is
+created with those children and as many seats. Nothing is linked automatically, because two
+men can share a full name, and a wrong link would show one family another child's section.
+
+The owner suggested comparing the father and grandfather. Alone, these two are common in a
+large school, so the family name must match too. Students who differ only in the family name
+are shown as separate results with a note, because the cause may be a spelling difference.
+The father is worked out from the names when searching and is not stored separately.
+
+A family whose children were chosen this way confirms one of them by full name to join, and
+then sees all of them. The empty family remains for cases where the names do not help.
+
+## Class links and enrollment progress
+
+Class links and codes are uploaded in one Excel file and stored encrypted, because anyone who
+has them can join a class. Every correction is a new upload of the whole file, as with the
+student list. The code inside a link must equal the code column when both are present.
+
+The server keeps the family's answer for each child and subject, so one member can start and
+another can finish. Keeping it in the browser was rejected, because each phone would start
+again. The answers belong to the child's place in the family and are deleted with it. They
+are the family's word: checking them with Google would need class rosters, which the reader
+accounts do not request.

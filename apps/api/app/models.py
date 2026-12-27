@@ -239,3 +239,38 @@ class FamilyChild(Base):
         ForeignKey("student.id", ondelete="CASCADE"), primary_key=True, unique=True
     )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class ClassInvite(Base):
+    """One subject's Classroom class for a section, with the two ways to join it."""
+
+    __tablename__ = "class_invite"
+    __table_args__ = (UniqueConstraint("term_id", "section_id", "subject_key"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    term_id: Mapped[int] = mapped_column(ForeignKey("term.id", ondelete="CASCADE"))
+    section_id: Mapped[int] = mapped_column(ForeignKey("section.id"))
+    subject: Mapped[str] = mapped_column(String(50))
+    subject_key: Mapped[str] = mapped_column(String(50))
+    # The order in the uploaded file, which is the order families follow.
+    position: Mapped[int] = mapped_column(Integer)
+    encrypted_link: Mapped[bytes] = mapped_column(LargeBinary)
+    encrypted_code: Mapped[bytes] = mapped_column(LargeBinary)
+
+    def __repr__(self) -> str:
+        return f"ClassInvite(id={self.id!r}, section_id={self.section_id!r})"
+
+
+class Enrollment(Base):
+    """What the family answered about one class. It ends when the child leaves the family."""
+
+    __tablename__ = "enrollment"
+    __table_args__ = (CheckConstraint("status IN ('joined', 'skipped')", name="status_values"),)
+
+    student_id: Mapped[int] = mapped_column(
+        ForeignKey("family_child.student_id", ondelete="CASCADE"), primary_key=True
+    )
+    class_invite_id: Mapped[int] = mapped_column(
+        ForeignKey("class_invite.id", ondelete="CASCADE"), primary_key=True
+    )
+    status: Mapped[str] = mapped_column(String(16))

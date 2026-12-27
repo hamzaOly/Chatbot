@@ -18,6 +18,7 @@ export function App() {
   const [view, setView] = useState<View>({ name: "loading" });
   const [invite, setInvite] = useState(readInvite);
   const [managing, setManaging] = useState(true);
+  const [enrollFirst, setEnrollFirst] = useState(false);
   const [signOutFailed, setSignOutFailed] = useState(false);
   const t = (key: TextKey, values?: Record<string, string>) => translate(language, key, values);
   const showAdmin = view.name === "signed-in" && view.user.role === "admin" && invite === null;
@@ -53,13 +54,19 @@ export function App() {
   function finishInvitation() {
     forgetInvite();
     setInvite(null);
+    setEnrollFirst(true);
+    setManaging(false);
     void load();
   }
 
-  const endSession = () => setView({ name: "signed-out", notice: "sessionEnded" });
+  function endSession() {
+    setEnrollFirst(false);
+    setView({ name: "signed-out", notice: "sessionEnded" });
+  }
 
   async function signOut() {
     setSignOutFailed(false);
+    setEnrollFirst(false);
     try {
       await api.signOut();
     } catch (reason) {
@@ -103,7 +110,7 @@ export function App() {
       {showAdmin && managing && <Admin language={language} t={t} onSessionEnded={endSession} />}
       {view.name === "signed-in" && invite === null && !(showAdmin && managing) && (
         <Chat
-          children={view.children} language={language} t={t}
+          children={view.children} enrollFirst={enrollFirst} language={language} t={t}
           onSessionEnded={endSession}
         />
       )}

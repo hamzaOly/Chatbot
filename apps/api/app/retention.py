@@ -1,4 +1,4 @@
-"""Delete student lists, families, accounts, and audit events whose retention period is over."""
+"""Delete student lists, families, class links, accounts, and audit events whose retention period is over."""
 
 import argparse
 from collections.abc import Callable, Sequence
@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from .auth import AMMAN
 from .db import make_engine, make_session_factory
-from .models import AppUser, AuditEvent, Family, Student, Term
+from .models import AppUser, AuditEvent, ClassInvite, Family, Student, Term
 
 
 # The periods promised in docs/security/PRIVACY_POLICY_DRAFT.md. Change both together.
@@ -31,6 +31,7 @@ class Due:
     families: int
     accounts: int
     audit_events: int
+    class_links: int = 0
 
 
 @dataclass
@@ -76,7 +77,7 @@ class Retention:
                 delete(model).where(*conditions).execution_options(synchronize_session=False)
             ).rowcount
 
-        # Members, confirmed children, and sessions are deleted with their family, student, or account.
+        # Members, confirmed children, enrollment progress, and sessions are deleted with their family, student, or account.
         return Due(
             families=remove(Family, Family.id.in_(families)),
             students=remove(Student, Student.term_id.in_(terms)),
@@ -85,6 +86,7 @@ class Retention:
                 func.coalesce(AppUser.last_sign_in_at, AppUser.created_at) < now - ACCOUNT_AFTER_SIGN_IN,
             ),
             audit_events=remove(AuditEvent, AuditEvent.created_at < now - AUDIT_EVENT),
+            class_links=remove(ClassInvite, ClassInvite.term_id.in_(terms)),
         )
 
 
@@ -104,7 +106,8 @@ def main(
     retention = retention or Retention(make_session_factory(make_engine()))
     due = retention.preview()
     say(f"Due for deletion: {due.students} students, {due.families} families, "
-        f"{due.accounts} accounts, {due.audit_events} audit events.")
+        f"{due.accounts} accounts, {due.audit_events} audit events, "
+        f"{due.class_links} class links.")
     if args.command == "check" or not any(asdict(due).values()):
         say("Nothing was deleted.")
         return 0

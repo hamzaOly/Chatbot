@@ -2,7 +2,7 @@
 
 [Delivery plan](DELIVERY_PLAN.md) · [Sign-in and invitations](../workflows/ACCESS_AND_INVITATIONS.md) · [Privacy and access control](../security/PRIVACY_AND_ACCESS_CONTROL.md) · [Phase 2 plan](PHASE_2_PLAN.md)
 
-**Status:** The owner approved the rules on 2026-12-27. Milestones 3.1 to 3.4 are implemented and tested with invented names. The rest is planned. Each milestone, installation, migration, and use of real student data needs its own approval. The Android part of milestone 2.6 is postponed and does not block this phase.
+**Status:** The owner approved the rules on 2026-12-27. Milestones 3.1 to 3.5 are implemented and tested with invented names. The rest is planned. Each milestone, installation, migration, and use of real student data needs its own approval. The Android part of milestone 2.6 is postponed and does not block this phase.
 
 ## Goal
 
@@ -80,6 +80,8 @@ Start with 3.1 to 3.3, using local commands for administration. They prove the a
 **Result of 3.4:** on 2026-12-27 the Arabic dashboard was implemented in `app/admin.py` and `apps/client/src/Admin.tsx`. It sets the term, checks and imports the Excel list, and manages families, locked links, and accounts. It can also remove a child confirmed by mistake. 154 API tests and 37 client tests pass (V-29). The owner opened the dashboard with a real account and checked two files. Both were refused because of their columns, so the import now also accepts the grade and section in one column. No installation or migration was needed.
 
 **Deletion and search:** on 2026-12-27 the owner approved the retention periods. `app/retention.py` deletes what is due after confirmation, and the dashboard deletes an account found by its full email. The dashboard searches now accept part of a name and spelling variants, and the main search also shows students who are not in a family. 163 API tests and 40 client tests pass (V-31, V-32). No installation or migration was needed.
+
+**Result of 3.5:** on 2026-12-27 the owner approved keeping a family's progress per child, letting a family skip a subject that the administrator then sees, and checking later whether Google allows reading the class codes from the linked accounts. `app/classes.py` and migration `0004` import class links from Excel and keep the progress. The chat guides the family one subject at a time. The study plan and weekly summary offers wait for phase 4, so the last step offers today's lessons. The owner also asked for a father's name search that groups siblings and creates their family in one step. 174 API tests and 47 client tests pass (V-33, V-34). Nothing was installed. No real class link has been tried.
 
 ## Tests
 

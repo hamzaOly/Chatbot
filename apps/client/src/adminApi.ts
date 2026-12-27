@@ -16,11 +16,19 @@ export interface Family {
 }
 export interface NewLink { family_id: number; link: string }
 export interface FoundStudent extends FamilyChild { family_id: number | null }
+export interface Father { father: string; similar: boolean; children: FoundStudent[] }
+export interface ClassInfo {
+  class_id: number; grade: string; section: string; subject: string; joined: number; skipped_families: number[];
+}
+export interface ClassChanges { added: number; updated: number; unchanged: number; removed: number }
+export interface CheckedClasses { problems: RowProblem[]; changes: ClassChanges | null }
 export interface Account {
   user_id: number; role: string; status: string; last_sign_in_at: string | null; family_ids: number[];
 }
 export interface CarryOver { families: number; children: number; families_to_review: number[] }
 
+const query = (counts: object) =>
+  new URLSearchParams(Object.entries(counts).map(([key, value]) => [key, String(value)]));
 const family = (id: number) => `/admin/families/${id}`;
 
 export const adminApi = {
@@ -28,16 +36,19 @@ export const adminApi = {
   setTerm: (body: { name: string; starts_on: string; ends_on: string }) =>
     request<Term>("/admin/term", "POST", body),
   checkList: (file: Blob) => request<CheckedList>("/admin/students/check", "POST", file),
-  importList: (file: Blob, expected: Changes) => {
-    const query = new URLSearchParams(Object.entries(expected).map(([key, value]) => [key, String(value)]));
-    return request<Term>(`/admin/students/import?${query}`, "POST", file);
-  },
+  importList: (file: Blob, expected: Changes) =>
+    request<Term>(`/admin/students/import?${query(expected)}`, "POST", file),
+  classes: () => request<ClassInfo[]>("/admin/classes"),
+  checkClasses: (file: Blob) => request<CheckedClasses>("/admin/classes/check", "POST", file),
+  importClasses: (file: Blob, expected: ClassChanges) =>
+    request<unknown>(`/admin/classes/import?${query(expected)}`, "POST", file),
+  findFathers: (name: string) => request<Father[]>("/admin/fathers/find", "POST", { name }),
   findStudents: (name: string) => request<FoundStudent[]>("/admin/students/find", "POST", { name }),
   findAccounts: (email: string) => request<Account[]>("/admin/accounts/find", "POST", { email }),
   deleteAccount: (id: number) => request<unknown>(`/admin/accounts/${id}/delete`, "POST"),
   families: () => request<Family[]>("/admin/families"),
-  createFamily: (seats: number, label: string) =>
-    request<NewLink>("/admin/families", "POST", { seats, label: label || null }),
+  createFamily: (seats: number, label: string, students: number[] = []) =>
+    request<NewLink>("/admin/families", "POST", { seats, label: label || null, student_ids: students }),
   carryOver: () => request<CarryOver>("/admin/families/carry-over", "POST"),
   replaceLink: (id: number) => request<NewLink>(`${family(id)}/link`, "POST"),
   unlock: (id: number) => request<unknown>(`${family(id)}/unlock`, "POST"),

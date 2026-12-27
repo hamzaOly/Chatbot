@@ -127,6 +127,19 @@ export DATABASE_URL="postgresql+psycopg:///al_safwa_dev"
 
 One problem row stops the whole import, and rows are reported by number without names. `import` shows the changes and saves them only after `yes`. The file replaces the current term's list: a student missing from it is deleted and leaves the family. A student whose name is unique keeps the family link after moving to another section. When several students share a name, a changed section counts as a new student, so a family never passes to the wrong child.
 
+## Import Class Links
+
+Use the [dashboard](../client/README.md) after importing the student list. The `.xlsx` file has one heading row and five columns in this order. The grade and section may share the first column.
+
+| Column | Content |
+|---|---|
+| 1. Grade, 2. Section | A section that has students in the current list. |
+| 3. Subject | Families follow the order of the rows. |
+| 4. Invite link | Starts with `https://classroom.google.com/c/`. |
+| 5. Class code | 5 to 12 English letters and numbers. |
+
+The file replaces the current term's class links. Families keep their progress for subjects that stay. This needs migration `0004`.
+
 ## Manage Family Links
 
 The [dashboard](../client/README.md) does the same work as these commands, and can also remove a child confirmed by mistake.
@@ -160,7 +173,7 @@ Run from `apps/api` with `DATABASE_URL` set. `check` deletes nothing. `delete` s
 
 | Record | Due |
 |---|---|
-| Student list and its families | 120 days after the term ends, or when every family has moved to a later term. |
+| Student list, its families, and class links | 120 days after the term ends, or when every family has moved to a later term. |
 | Account | 365 days after its last Google sign-in. |
 | Audit event | 365 days after it was recorded. |
 

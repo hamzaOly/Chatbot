@@ -99,7 +99,7 @@ class RetentionTests(FamilyCase):
             event = session.scalar(select(AuditEvent).where(AuditEvent.action == "apply_retention"))
         self.assertNotIn("old", actions)
         self.assertIn("recent", actions)
-        self.assertEqual(event.details, {"students": 0, "families": 0, "accounts": 2, "audit_events": 1})
+        self.assertEqual(event.details, {"students": 0, "families": 0, "accounts": 2, "audit_events": 1, "class_links": 0})
         self.assertEqual((self.count(UserSession), self.members(), self.child_count()), (0, [], 1))
 
     def test_nothing_is_deleted_when_the_records_changed(self):

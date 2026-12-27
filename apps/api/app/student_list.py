@@ -63,7 +63,7 @@ class RowProblem:
     same_as_row: int | None = None
 
     def __str__(self) -> str:
-        texts = [PROBLEM_TEXT[code] for code in self.codes]
+        texts = [PROBLEM_TEXT.get(code, code) for code in self.codes]
         if self.same_as_row is not None:
             texts[-1] += f", row {self.same_as_row}"
         return f"Row {self.row}: {'; '.join(texts)}."
@@ -111,14 +111,14 @@ class Changes:
     removed_from_families: int
 
 
-def _text(value: Any) -> str:
+def cell_text(value: Any) -> str:
     if isinstance(value, float) and value.is_integer():
         value = int(value)
     return "" if value is None else " ".join(str(value).split())
 
 
 def parse_grade(value: Any) -> str | None:
-    text = _text(value).upper().replace(" ", "")
+    text = cell_text(value).upper().replace(" ", "")
     if text.isdecimal():
         text = str(int(text))  # Accepts Arabic-Indic digits and leading zeros.
     return text if text in GRADES else None
@@ -126,7 +126,7 @@ def parse_grade(value: Any) -> str | None:
 
 def parse_class(value: Any) -> tuple[str, str] | str:
     """Split a cell such as "KG2 B" into grade and section, or return the problem code."""
-    text = _text(value)
+    text = cell_text(value)
     if "/" in text:
         parts = [parse_class(part) for part in text.split("/")]
         return "two_sections" if all(isinstance(part, tuple) for part in parts) else "class_invalid"
@@ -165,7 +165,7 @@ def read_rows(content: bytes) -> list[tuple[int, list[Any]]]:
             sheet.reset_dimensions()  # The stored size can be wrong.
             rows = []
             for number, row in enumerate(sheet.iter_rows(values_only=True), start=1):
-                if any(_text(value) for value in row):
+                if any(cell_text(value) for value in row):
                     rows.append((number, list(row)))
                 if len(rows) > MAX_ROWS + 1:
                     raise StudentListError("too_many_rows", f"The list has more than {MAX_ROWS} students.")
@@ -184,10 +184,10 @@ def check_rows(rows: list[tuple[int, list[Any]]]) -> CheckedList:
     The columns are full name, grade, and section, or full name and one class column that
     holds the grade and the section together.
     """
-    two_columns = not any(_text(value) for _, row in rows for value in row[2:])
+    two_columns = not any(cell_text(value) for _, row in rows for value in row[2:])
     heading = [*rows[0][1], None, None][:2 if two_columns else 3]
     is_data = isinstance(parse_class(heading[1]), tuple) or parse_grade(heading[1])
-    if not all(_text(value) for value in heading) or is_data:
+    if not all(cell_text(value) for value in heading) or is_data:
         raise StudentListError(
             "headings_missing", "The first row must be headings for full name, grade, and section."
         )
@@ -197,19 +197,19 @@ def check_rows(rows: list[tuple[int, list[Any]]]) -> CheckedList:
     problems: list[RowProblem] = []
     students: list[ListedStudent] = []
     first_row: dict[tuple[str, tuple[str, str]], int] = {}
-    if any(_text(value) for value in rows[0][1][3:]):
+    if any(cell_text(value) for value in rows[0][1][3:]):
         problems.append(RowProblem(rows[0][0], ["extra_columns"]))
     for number, row in rows[1:]:
-        name, second = _text(row[0]), row[1] if len(row) > 1 else None
+        name, second = cell_text(row[0]), row[1] if len(row) > 1 else None
         class_problem = None
         if two_columns:
             parsed = parse_class(second)
             grade, section = parsed if isinstance(parsed, tuple) else (None, "")
             class_problem = parsed if isinstance(parsed, str) else None
         else:
-            grade, section = parse_grade(second), _text(row[2] if len(row) > 2 else None)
+            grade, section = parse_grade(second), cell_text(row[2] if len(row) > 2 else None)
         found, same_as_row = [], None
-        if any(_text(value) for value in row[3:]):
+        if any(cell_text(value) for value in row[3:]):
             found.append("extra_columns")
         if not name:
             found.append("name_empty")
@@ -239,14 +239,14 @@ def check_rows(rows: list[tuple[int, list[Any]]]) -> CheckedList:
     return CheckedList(students, problems, sum(count > 1 for count in names.values()))
 
 
-def _section_order(key: tuple[str, str]) -> tuple:
+def section_order(key: tuple[str, str]) -> tuple:
     return not key[0].startswith("KG"), len(key[0]), key
 
 
 def count_sections(students: list[ListedStudent]) -> list[SectionCount]:
     counts = Counter(student.section_key for student in students)
     names = {student.section_key: student.section for student in students}
-    return [SectionCount(key[0], names[key], counts[key]) for key in sorted(counts, key=_section_order)]
+    return [SectionCount(key[0], names[key], counts[key]) for key in sorted(counts, key=section_order)]
 
 
 @dataclass
@@ -283,7 +283,7 @@ class StudentLists:
                 select(Section, func.count()).join(Student, Student.section_id == Section.id)
                 .where(Student.term_id == term.id).group_by(Section.id)
             ).all()
-            rows.sort(key=lambda row: _section_order((row[0].grade, row[0].name_key)))
+            rows.sort(key=lambda row: section_order((row[0].grade, row[0].name_key)))
             return TermInfo(term.name, term.starts_on, term.ends_on, [
                 SectionCount(section.grade, section.name, count) for section, count in rows
             ])

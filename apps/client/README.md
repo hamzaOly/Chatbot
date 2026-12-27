@@ -9,7 +9,8 @@ The React chat for parents. Arabic is the default language, and English is one c
 | [src/Chat.tsx](src/Chat.tsx) | The conversation: child selection, quick questions, typed questions, and answers. |
 | [src/understand.ts](src/understand.ts) | Keyword rules that find the topic and the child in a typed question. |
 | [src/Invitation.tsx](src/Invitation.tsx) | The family invitation: type a child's full name and see who is confirmed. |
-| [src/Admin.tsx](src/Admin.tsx), [src/adminApi.ts](src/adminApi.ts) | The administrator's dashboard: term, student list, families, and account deletion. |
+| [src/Admin.tsx](src/Admin.tsx), [src/adminApi.ts](src/adminApi.ts) | The administrator's dashboard: term, student list, siblings by father's name, families, class links, and account deletion. |
+| [src/Enrollment.tsx](src/Enrollment.tsx) | Joining a child's Classroom classes, one subject at a time. |
 | [src/invite.ts](src/invite.ts) | Takes the invitation out of the address and keeps it for this tab only. |
 | [src/api.ts](src/api.ts) | Calls to the backend. The session stays in an HTTP-only cookie. |
 | [src/google.ts](src/google.ts) | Loads Google Identity Services. |

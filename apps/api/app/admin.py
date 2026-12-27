@@ -1,4 +1,4 @@
-"""Administrator routes for the term, the student list, families, and account deletion."""
+"""Administrator routes for the term, the student list, families, class links, and account deletion."""
 
 from datetime import date
 from typing import Annotated, Any
@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from .auth import NO_STORE, Auth, SignedInUser
+from .classes import ClassChanges, Classes
 from .families import MAX_SEATS, Families, FamilyError, family_link
 from .student_list import (
     MAX_FILE_BYTES, Changes, StudentListError, StudentLists, check_rows, count_sections, read_rows,
@@ -27,6 +28,7 @@ class SeatsRequest(BaseModel):
 
 class FamilyRequest(SeatsRequest):
     label: str | None = Field(default=None, max_length=100)
+    student_ids: list[int] = Field(default=[], max_length=MAX_SEATS)
 
 
 class FindRequest(BaseModel):
@@ -55,7 +57,7 @@ def _refused(error: StudentListError | FamilyError) -> HTTPException:
     return HTTPException(status_code=409, detail={"code": error.code}, headers=NO_STORE)
 
 
-def admin_router(families: Families, auth: Auth) -> APIRouter:
+def admin_router(families: Families, classes: Classes, auth: Auth) -> APIRouter:
     lists = StudentLists(families.cipher, families.names, families.sessions)
 
     def no_store(response: Response) -> None:
@@ -118,6 +120,47 @@ def admin_router(families: Families, auth: Auth) -> APIRouter:
         except FamilyError as error:
             raise _refused(error) from None
 
+    @router.post("/fathers/find")
+    def find_fathers(body: FindRequest) -> Any:
+        try:
+            return families.search_fathers(body.name)
+        except FamilyError as error:
+            raise _refused(error) from None
+
+    @router.get("/classes")
+    def class_overview() -> Any:
+        return classes.overview()
+
+    @router.post("/classes/check")
+    async def check_classes(request: Request) -> Any:
+        def work(content: bytes) -> dict[str, Any]:
+            checked = classes.check(read_rows(content))
+            return {
+                "problems": checked.problems,
+                "changes": None if checked.problems else classes.preview(checked.classes),
+            }
+
+        try:
+            return await run_in_threadpool(work, await _upload(request))
+        except (StudentListError, FamilyError) as error:
+            raise _refused(error) from None
+
+    @router.post("/classes/import")
+    async def import_classes(
+        request: Request, admin: Admin, expected: Annotated[ClassChanges, Depends()],
+    ) -> Any:
+        def work(content: bytes) -> None:
+            checked = classes.check(read_rows(content))
+            if checked.problems:
+                raise StudentListError("list_changed", "The file has problems. Check it again.")
+            classes.replace(checked.classes, expected, admin.user_id)
+
+        try:
+            await run_in_threadpool(work, await _upload(request))
+        except (StudentListError, FamilyError) as error:
+            raise _refused(error) from None
+        return {"done": True}
+
     @router.get("/families")
     def overview() -> Any:
         return families.overview()
@@ -125,7 +168,7 @@ def admin_router(families: Families, auth: Auth) -> APIRouter:
     @router.post("/families")
     def create(body: FamilyRequest, admin: Admin) -> Any:
         try:
-            link = families.create(body.seats, body.label, admin.user_id)
+            link = families.create(body.seats, body.label, admin.user_id, body.student_ids)
         except FamilyError as error:
             raise _refused(error) from None
         return {"family_id": link.family_id, "link": family_link(link)}

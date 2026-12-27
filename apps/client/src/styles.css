@@ -81,3 +81,8 @@ legend { padding: 0; margin-block-end: .25rem; font-size: .9rem; color: #49635b;
 .tag.bad { background: #fbe9d0; color: #5e3700; }
 .admin section, .result, .family, .rows, .fields label { grid-template-columns: minmax(0, 1fr); }
 .admin summary::before { content: "\25BE"; margin-inline-end: .4rem; }
+.check { display: flex; align-items: center; gap: .6rem; min-height: 2.75rem; cursor: pointer; }
+.admin .check input { flex: none; min-height: 0; width: 1.25rem; height: 1.25rem; accent-color: var(--green); }
+.enrollment { display: grid; gap: .6rem; justify-items: start; }
+.enrollment code { font-size: 1.3rem; font-weight: 600; letter-spacing: .08em; user-select: all; }
+.choices { display: flex; flex-wrap: wrap; gap: .5rem; }

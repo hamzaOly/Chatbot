@@ -34,6 +34,29 @@ def name_parts(text: str) -> list[str]:
     return [part for part in text.split() if normalize(part)]
 
 
+# First and last words of names written in two words, as in Abd Allah and Nur al-Din.
+JOINS_NEXT = frozenset({"\N{ARABIC LETTER AIN}\N{ARABIC LETTER BEH}\N{ARABIC LETTER DAL}",
+                        "\N{ARABIC LETTER ALEF}\N{ARABIC LETTER BEH}\N{ARABIC LETTER WAW}"})
+JOINS_PREVIOUS = frozenset({
+    "\N{ARABIC LETTER ALEF}\N{ARABIC LETTER LAM}\N{ARABIC LETTER LAM}\N{ARABIC LETTER HEH}",
+    "\N{ARABIC LETTER ALEF}\N{ARABIC LETTER LAM}\N{ARABIC LETTER DAL}\N{ARABIC LETTER YEH}\N{ARABIC LETTER NOON}",
+})
+
+
+def father_names(full_name: str) -> list[str]:
+    """The names after the student's own: father, grandfather, and family."""
+    names: list[str] = []
+    joins = False
+    for part in name_parts(full_name):
+        plain = normalize(part)
+        if names and (joins or plain in JOINS_PREVIOUS):
+            names[-1] += f" {part}"
+        else:
+            names.append(part)
+        joins = plain in JOINS_NEXT
+    return names[1:]
+
+
 def is_plausible_name(text: str) -> bool:
     """Letters, marks, and simple separators only. This keeps numbers out of the name column."""
     return all(

@@ -11,6 +11,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from .admin import admin_router
 from .auth import Auth, SignedInUser, auth_from_environment, auth_router
+from .classes import Classes, classes_router
 from .classroom import ClassroomPost, ClassroomReadError, ClassroomReader
 from .families import Families, FamilyGrants, families_for, family_router
 from .homework import HomeworkAnswer, HomeworkAnswers
@@ -46,7 +47,9 @@ def create_app(
         app.include_router(auth_router(auth))
         if families is not None:
             app.include_router(family_router(families, auth))
-            app.include_router(admin_router(families, auth))
+            classes = Classes(families)
+            app.include_router(classes_router(classes, auth))
+            app.include_router(admin_router(families, classes, auth))
 
     if reader_linking is not None:
         admin = auth.require_admin if auth is not None else None

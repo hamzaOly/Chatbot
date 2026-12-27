@@ -15,15 +15,15 @@ from test_families import LINA, MAYA, MAYA_VARIANT, OMAR, OTHER, SHARED, STUDENT
 ORIGIN = {"Origin": "http://localhost:8000"}
 
 
-def workbook(*rows):
+def workbook(*rows, headings=("Name", "Grade", "Section")):
     book, output = Workbook(), BytesIO()
-    for row in (["Name", "Grade", "Section"], *rows):
+    for row in (headings, *rows):
         book.active.append(row)
     book.save(output)
     return output.getvalue()
 
 
-class AdminRouteTests(FamilyCase):
+class AdminCase(FamilyCase):
     def setUp(self):
         super().setUp()
         auth = Auth("fake-client", None, self.cipher, self.sessions, clock=lambda: self.now)
@@ -46,6 +46,8 @@ class AdminRouteTests(FamilyCase):
     def upload(self, path, content, **params):
         return self.client.post(f"/admin/students/{path}", content=content, headers=ORIGIN, params=params)
 
+
+class AdminRouteTests(AdminCase):
     def test_every_route_needs_the_administrator_and_the_assistants_origin(self):
         paths = [
             ("GET", "/term"), ("POST", "/term"), ("POST", "/students/check"), ("POST", "/students/import"),
@@ -53,7 +55,8 @@ class AdminRouteTests(FamilyCase):
             ("POST", "/families/carry-over"), ("POST", "/families/1/link"), ("POST", "/families/1/unlock"),
             ("POST", "/families/1/seats"), ("POST", "/families/1/children"),
             ("POST", "/families/1/children/1/remove"), ("POST", "/families/1/members/1/remove"),
-            ("POST", "/accounts/find"), ("POST", "/accounts/1/delete"),
+            ("POST", "/fathers/find"), ("GET", "/classes"), ("POST", "/classes/check"),
+            ("POST", "/classes/import"), ("POST", "/accounts/find"), ("POST", "/accounts/1/delete"),
         ]
         for method, path in paths:
             with self.subTest(path=path, method=method):

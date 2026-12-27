@@ -1,16 +1,19 @@
 import { useEffect, useRef, useState } from "react";
 import { api, ApiError, type Child, type Topic, type TopicAnswer } from "./api";
+import { Enrollment } from "./Enrollment";
 import { formatDate, type Language, type TextKey } from "./i18n";
 import { firstName, understand, type SmallTalk } from "./understand";
 
 type Result = TopicAnswer | "connectionError" | "childUnavailable";
-type Reply = SmallTalk | { child: Child; topic: Topic; result: Result | null };
+type Reply = SmallTalk | { enroll: Child } | { child: Child; topic: Topic; result: Result | null };
 /** A quick question keeps its meaning, so it follows a language switch. Typed text stays as written. */
-type Question = string | { child: Child; topic: Topic };
-interface Turn { id: number; question: Question; replies: Reply[] }
+type Question = string | { child: Child; topic: Topic } | { enroll: Child };
+interface Turn { id: number; question: Question | null; replies: Reply[] }
 
 interface Props {
   children: Child[];
+  /** Start with joining the classes, right after the family confirmed its children. */
+  enrollFirst: boolean;
   language: Language;
   t: (key: TextKey, values?: Record<string, string>) => string;
   onSessionEnded: () => void;
@@ -43,13 +46,14 @@ export function safeLink(link: string): string | undefined {
   }
 }
 
-export function Chat({ children, language, t, onSessionEnded }: Props) {
+export function Chat({ children, enrollFirst, language, t, onSessionEnded }: Props) {
   const [selected, setSelected] = useState(children[0]?.child_id);
-  const [turns, setTurns] = useState<Turn[]>([]);
+  const [turns, setTurns] = useState<Turn[]>(
+    () => (enrollFirst && children[0] ? [{ id: 0, question: null, replies: [{ enroll: children[0] }] }] : []));
   const [topics, setTopics] = useState<Topic[]>([]);
   const [draft, setDraft] = useState("");
   const end = useRef<HTMLDivElement>(null);
-  const busy = turns.some((turn) => turn.replies.some((reply) => typeof reply === "object" && !reply.result));
+  const busy = turns.some((turn) => turn.replies.some((reply) => typeof reply === "object" && "topic" in reply && !reply.result));
   const child = children.find((item) => item.child_id === selected);
 
   useEffect(() => {
@@ -78,12 +82,19 @@ export function Chat({ children, language, t, onSessionEnded }: Props) {
     setTurns((current) => current.map((turn) => (turn.id === id ? { ...turn, replies } : turn)));
   }
 
+  function enroll(question: Question, about: Child) {
+    setSelected(about.child_id);
+    setTurns((current) => [...current, { id: current.length, question, replies: [{ enroll: about }] }]);
+  }
+
   function send() {
     const text = draft.trim();
     if (!text || !child || busy) return;
     setDraft("");
     const meaning = understand(text, children, child, topics);
-    if ("reply" in meaning) {
+    if ("enroll" in meaning) {
+      enroll(text, meaning.enroll);
+    } else if ("reply" in meaning) {
       if (meaning.child) setSelected(meaning.child.child_id);
       setTurns((current) => [...current, { id: current.length, question: text, replies: [meaning.reply] }]);
     } else {
@@ -93,6 +104,18 @@ export function Chat({ children, language, t, onSessionEnded }: Props) {
 
   function answer(reply: Reply) {
     if (typeof reply === "string") return <p>{t(reply)}</p>;
+    if ("enroll" in reply) {
+      const about = reply.enroll;
+      const following = children[children.findIndex((item) => item.child_id === about.child_id) + 1];
+      return (
+        <Enrollment
+          child={about} name={shortName(about, children)} busy={busy} t={t} onSessionEnded={onSessionEnded}
+          next={following ? { child: following, name: shortName(following, children) } : null}
+          onLessons={(item) => void ask({ child: item, topic: "lessons" }, [item], ["lessons"])}
+          onNext={(item) => enroll({ enroll: item }, item)}
+        />
+      );
+    }
     const { topic, result } = reply;
     const name = shortName(reply.child, children);
     if (result === null) return <p>{t("checking")}</p>;
@@ -119,6 +142,7 @@ export function Chat({ children, language, t, onSessionEnded }: Props) {
 
   function questionText(question: Question) {
     if (typeof question === "string") return question;
+    if ("enroll" in question) return t("questionClasses", { name: shortName(question.enroll, children) });
     return t(TOPIC_TEXT[question.topic].question, { name: shortName(question.child, children) });
   }
 
@@ -128,7 +152,7 @@ export function Chat({ children, language, t, onSessionEnded }: Props) {
         <div className="message assistant"><p>{t(children.length ? "greeting" : "noChildren")}</p></div>
         {turns.map((turn) => (
           <div className="turn" key={turn.id}>
-            <div className="message user"><p dir="auto">{questionText(turn.question)}</p></div>
+            {turn.question && <div className="message user"><p dir="auto">{questionText(turn.question)}</p></div>}
             {turn.replies.map((reply, index) => (
               <div className="message assistant" key={index}>{answer(reply)}</div>
             ))}
@@ -159,6 +183,9 @@ export function Chat({ children, language, t, onSessionEnded }: Props) {
                 {t(TOPIC_TEXT[topic].ask)}
               </button>
             ))}
+            <button type="button" aria-disabled={busy} onClick={() => { if (!busy) enroll({ enroll: child }, child); }}>
+              {t("askClasses")}
+            </button>
           </div>
           <div className="write">
             <input

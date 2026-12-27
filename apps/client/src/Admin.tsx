@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type RefObject } from "react";
-import { adminApi, type Account, type CheckedList, type Family, type FoundStudent, type NewLink, type RowProblem, type Term } from "./adminApi";
+import { adminApi, type Account, type CheckedClasses, type CheckedList, type ClassInfo, type Family, type Father, type FoundStudent, type NewLink, type RowProblem, type Term } from "./adminApi";
 import { ApiError } from "./api";
 import { codeKey, formatDate, type Language, type TextKey } from "./i18n";
 import { normalize } from "./understand";
@@ -47,6 +47,7 @@ export function matchesFamily(family: Family, heading: string, search: string) {
 export function Admin({ language, t, onSessionEnded }: Props) {
   const [term, setTerm] = useState<Term | null>();
   const [families, setFamilies] = useState<Family[]>([]);
+  const [classes, setClasses] = useState<ClassInfo[]>([]);
   const [message, setMessage] = useState<{ key: TextKey; failed: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -54,9 +55,12 @@ export function Admin({ language, t, onSessionEnded }: Props) {
   sessionEnded.current = onSessionEnded;
 
   const refresh = useCallback(async () => {
-    const [newTerm, newFamilies] = await Promise.all([adminApi.term(), adminApi.families()]);
+    const [newTerm, newFamilies, newClasses] = await Promise.all([
+      adminApi.term(), adminApi.families(), adminApi.classes(),
+    ]);
     setTerm(newTerm);
     setFamilies(newFamilies);
+    setClasses(newClasses);
   }, []);
 
   const load = useCallback(async () => {
@@ -107,6 +111,7 @@ export function Admin({ language, t, onSessionEnded }: Props) {
       <TermPanel term={term} language={language} t={t} run={run} />
       {term && <StudentPanel term={term} t={t} run={run} />}
       {term && <FamilyPanel families={families} t={t} run={run} sessionEnded={sessionEnded} />}
+      {term && <ClassPanel classes={classes} t={t} run={run} />}
       <AccountPanel language={language} t={t} run={run} />
     </main>
   );
@@ -202,20 +207,7 @@ function StudentPanel({ term, t, run }: { term: Term; t: Translate; run: Run }) 
         <button className="primary" disabled={!file}>{t("adminCheck")}</button>
         <small>{t("adminFileHint")}</small>
       </form>
-      {checked && checked.problems.length > 0 && (
-        <div className="result" role="alert">
-          <p>{t("adminProblems")}</p>
-          <ul>
-            {[...groupProblems(checked.problems)].map(([code, rows]) => (
-              <li key={code}>
-                {t("adminRow", {
-                  text: t(codeKey("row", code, "adminProblems")), count: String(rows.length), rows: rowRanges(rows),
-                })}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+      <Problems problems={checked?.problems} t={t} />
       {checked?.changes && (
         <div className="result">
           <p>{t("adminChanges", Object.fromEntries(
@@ -235,6 +227,184 @@ function StudentPanel({ term, t, run }: { term: Term; t: Translate; run: Run }) 
         </div>
       )}
     </section>
+  );
+}
+
+function Problems({ problems, t }: { problems: RowProblem[] | undefined; t: Translate }) {
+  if (!problems?.length) return null;
+  return (
+    <div className="result" role="alert">
+      <p>{t("adminProblems")}</p>
+      <ul>
+        {[...groupProblems(problems)].map(([code, rows]) => (
+          <li key={code}>
+            {t("adminRow", {
+              text: t(codeKey("row", code, "adminProblems")), count: String(rows.length), rows: rowRanges(rows),
+            })}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function ClassPanel({ classes, t, run }: { classes: ClassInfo[]; t: Translate; run: Run }) {
+  const [file, setFile] = useState<File | null>(null);
+  const [checked, setChecked] = useState<CheckedClasses | null>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const skipped = classes.filter((item) => item.skipped_families.length > 0);
+  const sections = new Map<string, ClassInfo[]>();
+  for (const item of classes) {
+    const key = `${item.grade}-${item.section}`;
+    sections.set(key, [...(sections.get(key) ?? []), item]);
+  }
+
+  function choose(next: File | null) {
+    setFile(next);
+    setChecked(null);
+    if (!next && input.current) input.current.value = "";
+  }
+
+  async function check(event: FormEvent) {
+    event.preventDefault();
+    if (!file) return;
+    setChecked(null);
+    const result = await run(() => adminApi.checkClasses(file), null);
+    if (result) setChecked(result);
+  }
+
+  async function save() {
+    if (!file || !checked?.changes) return;
+    const { changes } = checked;
+    if (await run(() => adminApi.importClasses(file, changes), "adminClassesSaved")) choose(null);
+    else setChecked(null);
+  }
+
+  return (
+    <section>
+      <h2>{t("adminClasses")}</h2>
+      <p>{classes.length ? t("adminClassTotal", { count: String(classes.length) }) : t("adminNoClasses")}</p>
+      {skipped.length > 0 && (
+        <div className="result">
+          <p className="warning">{t("adminSkipped")}</p>
+          <ul>
+            {skipped.map((item) => (
+              <li key={item.class_id}>
+                {t("adminSkippedClass", {
+                  subject: item.subject, grade: item.grade, section: item.section, ids: item.skipped_families.join(", "),
+                })}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {classes.length > 0 && (
+        <details>
+          <summary>{t("adminShowClasses")}</summary>
+          <ul className="rows">
+            {[...sections.values()].map((items) => (
+              <li key={items[0]!.class_id}>
+                {t("adminClassSection", {
+                  grade: items[0]!.grade, section: items[0]!.section,
+                  subjects: items.map((item) => `${item.subject} (${item.joined})`).join(t("listSeparator")),
+                })}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+      <form className="fields" onSubmit={(event) => void check(event)}>
+        <label>{t("adminClassFile")}
+          <input ref={input} type="file" accept=".xlsx" onChange={(event) => choose(event.target.files?.[0] ?? null)} />
+        </label>
+        <button className="primary" disabled={!file}>{t("adminCheckClasses")}</button>
+        <small>{t("adminClassHint")}</small>
+      </form>
+      <Problems problems={checked?.problems} t={t} />
+      {checked?.changes && (
+        <div className="result">
+          <p>{t("adminClassChanges", Object.fromEntries(
+            Object.entries(checked.changes).map(([key, value]) => [key, String(value)]),
+          ))}</p>
+          <div className="buttons">
+            <button className="primary" onClick={() => void save()}>{t("adminSaveClasses")}</button>
+            <button onClick={() => choose(null)}>{t("adminCancel")}</button>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** Find siblings by their father's name, confirm them, and create their family link in one step. */
+function FatherSearch({ t, run, onLink }: { t: Translate; run: Run; onLink: (link: NewLink | undefined) => void }) {
+  const [name, setName] = useState("");
+  const [found, setFound] = useState<Father[] | null>(null);
+  const [left, setLeft] = useState<Set<number>>(new Set()); // Students the administrator unchecked.
+
+  async function find(event: FormEvent) {
+    event.preventDefault();
+    setFound(null);
+    setLeft(new Set());
+    const result = await run(() => adminApi.findFathers(name), null);
+    if (result) setFound(result);
+  }
+
+  function toggle(id: number) {
+    const next = new Set(left);
+    if (!next.delete(id)) next.add(id);
+    setLeft(next);
+  }
+
+  async function create(father: string, students: number[]) {
+    const link = await run(() => adminApi.createFamily(students.length, father.slice(0, 100), students), null);
+    if (!link) return;
+    setFound(null);
+    setName("");
+    onLink(link);
+  }
+
+  return (
+    <>
+      <form className="fields" onSubmit={(event) => void find(event)}>
+        <label>{t("adminFather")}
+          <input required maxLength={200} value={name} onChange={(event) => setName(event.target.value)} />
+        </label>
+        <button className="primary">{t("adminFindFather")}</button>
+        <small>{t("adminFatherHint")}</small>
+      </form>
+      {found?.length === 0 && <p>{t("adminNoFather")}</p>}
+      {found?.map((item) => {
+        const chosen = item.children
+          .filter((child) => child.family_id === null && !left.has(child.student_id)).map((child) => child.student_id);
+        return (
+          <div className="result" key={item.children[0]!.student_id} role="group" aria-label={item.father}>
+            <h3 dir="auto">{t("adminFatherOf", { father: item.father })}</h3>
+            {item.similar && <small>{t("adminSimilar")}</small>}
+            <ul className="rows">
+              {item.children.map(({ student_id, name: full, grade, section, family_id }) => (
+                <li key={student_id}>
+                  {family_id === null
+                    ? (
+                      <label className="check">
+                        <input type="checkbox" checked={!left.has(student_id)} onChange={() => toggle(student_id)} />
+                        <span dir="auto">{t("adminChild", { name: full, grade, section })}</span>
+                      </label>
+                    )
+                    : t("adminInFamily", { name: full, grade, section, id: String(family_id) })}
+                </li>
+              ))}
+            </ul>
+            {item.children.some((child) => child.family_id === null) && (
+              <button className="primary" disabled={!chosen.length} onClick={() => void create(item.father, chosen)}>
+                {t("adminCreateSiblings", { count: String(chosen.length) })}
+              </button>
+            )}
+          </div>
+        );
+      })}
+      {found && found.length >= MAX_FOUND_STUDENTS && <p>{t("adminManyFound")}</p>}
+    </>
   );
 }
 
@@ -308,15 +478,19 @@ function FamilyPanel({ families, t, run, sessionEnded }: {
   return (
     <section>
       <h2>{t("adminFamilies")}</h2>
-      <form className="fields" onSubmit={(event) => void create(event)}>
-        <label>{t("adminLabel")}
-          <input maxLength={100} value={label} onChange={(event) => setLabel(event.target.value)} />
-        </label>
-        <label>{t("adminSeats")}
-          <input required type="number" min={1} max={20} value={seats} onChange={(event) => setSeats(event.target.value)} />
-        </label>
-        <button className="primary">{t("adminCreate")}</button>
-      </form>
+      <FatherSearch t={t} run={run} onLink={show} />
+      <details>
+        <summary>{t("adminEmptyFamily")}</summary>
+        <form className="fields" onSubmit={(event) => void create(event)}>
+          <label>{t("adminLabel")}
+            <input maxLength={100} value={label} onChange={(event) => setLabel(event.target.value)} />
+          </label>
+          <label>{t("adminSeats")}
+            <input required type="number" min={1} max={20} value={seats} onChange={(event) => setSeats(event.target.value)} />
+          </label>
+          <button className="primary">{t("adminCreate")}</button>
+        </form>
+      </details>
       {link && (
         <div className="result" ref={linkBox}>
           <p>{t("adminLinkOnce", { id: String(link.family_id) })}</p>

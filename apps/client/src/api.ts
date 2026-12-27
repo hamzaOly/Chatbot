@@ -8,6 +8,9 @@ export interface TopicAnswer {
   summary_date: string;
 }
 
+export type Progress = "joined" | "skipped";
+export interface ChildClass { class_id: number; subject: string; status: Progress | null; link: string; code: string }
+
 export interface InvitationReply {
   status:
     | "invalid" | "locked" | "accounts_full" | "first_child" | "known_child" | "member"
@@ -51,4 +54,7 @@ export const api = {
     request<InvitationReply>("/family/name", "POST", { invite, name }),
   ask: (childId: string, topic: Topic) =>
     request<TopicAnswer>(`/children/${encodeURIComponent(childId)}/${topic}`),
+  classes: (childId: string) => request<ChildClass[]>(`/children/${encodeURIComponent(childId)}/classes`),
+  setClass: (childId: string, classId: number, status: Progress) =>
+    request<unknown>(`/children/${encodeURIComponent(childId)}/classes/${classId}`, "POST", { status }),
 };

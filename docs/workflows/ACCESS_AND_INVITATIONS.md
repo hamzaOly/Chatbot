@@ -16,12 +16,14 @@ The administrator completes these steps at the start of each term.
 
 ### Family link
 
-1. The administrator creates one private link for the family and sets its number of seats to the number of children the family has at the school, for example 3.
+1. The administrator searches for the father's name, confirms the siblings that appear, and creates one private link for the family. The number of seats equals the number of children, for example 3. A family can also be created with empty seats.
 2. The administrator sends the link manually, for example through WhatsApp.
 3. The link opens the web page as an invitation. It works until the end of the term.
 4. The father, the mother, and the student may each join with their own Google account and get the same access. A student joins if they have a phone. The family may have as many accounts as its seats plus two, for example 5 accounts for 3 children.
 
 ### Child verification
+
+When the administrator already chose the children, the first member follows step 4 and then sees all of them.
 
 1. The first member opens the link and signs in with Google.
 2. The assistant asks for each child's full four-part name, up to the number of seats.
@@ -39,7 +41,8 @@ The father, the mother, or the student may join the classes. The assistant repea
 2. After a yes, send the invite link for the section's first subject and ask whether the subject was added.
 3. After a yes, send the next subject's invite link. Continue until every subject of the section is added.
 4. If an invite link fails, send that subject's class code and explain how to join in the Classroom app with the plus (+) button. Then continue with the next subject.
-5. When every subject is added, ask whether the family wants the study plan for a specific subject or this week's summary for the child's grade and section, for example grade 5 section B.
+5. If the code fails too, the family can skip the subject. The administrator sees it and corrects the link. The family's progress is kept, so another member can continue.
+6. When every subject is added, ask whether the family wants the study plan for a specific subject or this week's summary for the child's grade and section, for example grade 5 section B.
 
 After onboarding, any member can ask about a child by name. The server resolves the section internally.
 

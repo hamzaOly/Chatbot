@@ -28,15 +28,19 @@ These sections are added to the published policy, or replace the section with th
 
 > At the start of each term, the school gives the assistant a list with each student's full name, grade, and section. The list holds nothing else: no phone numbers, national numbers, addresses, grades, or health information.
 >
-> The list has one purpose. It lets a family confirm its children, so that the assistant shows each family only the sections of its own children. The Excel file itself is not kept after it is read.
+> The list has one purpose. It connects each family to its own children, so that the assistant shows a family only their sections. The school may use the father's name inside the full names to find brothers and sisters, and an administrator confirms them. The Excel file itself is not kept after it is read.
 
 ### Families
 
-> The school sends each family a private link. The father, the mother, and the student may join with their own Google accounts, and all of them see the same information. The assistant keeps which accounts belong to the family and which students the family confirmed. It does not record whether an account belongs to a parent or a student.
+> The school sends each family a private link. The father, the mother, and the student may join with their own Google accounts, and all of them see the same information. The assistant keeps which accounts belong to the family and which students the family or the school confirmed. It does not record whether an account belongs to a parent or a student.
 >
 > Members of one family can see the sections of all of its children. This is material published for a whole section. It does not include grades or submitted work.
 >
 > Do not forward your family's link. If it reached someone else, ask the school for a new one.
+
+### Joining Google Classroom
+
+> The assistant can guide you through joining each subject in Google Classroom. It keeps which subjects you said were added and which did not work, so another member of your family can continue. It does not check this with Google. The school sees which families could not join a subject.
 
 ### Questions in the chat
 
@@ -50,7 +54,7 @@ These sections are added to the published policy, or replace the section with th
 
 > | Information | Kept until |
 > |---|---|
-> | Student list and confirmed children | The family moves to the next term's list, and no later than 120 days after the term ends |
+> | Student list, confirmed children, and your answers about joining classes | The family moves to the next term's list, and no later than 120 days after the term ends |
 > | Your account: name, email address, and Google account identifier | 12 months after your last Google sign-in, or until you ask us to delete it |
 > | Classroom content | The end of the current term |
 > | Record of administrative actions, without names | 12 months |

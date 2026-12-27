@@ -23,7 +23,7 @@ beforeEach(() => {
   sessionStorage.clear();
   role = "admin";
   calls = [];
-  replies = { "GET /admin/term": TERM, "GET /admin/families": [FAMILY] };
+  replies = { "GET /admin/term": TERM, "GET /admin/families": [FAMILY], "GET /admin/classes": [] };
   window.google = { accounts: { id: { initialize: vi.fn(), renderButton: vi.fn() } } };
   vi.stubGlobal("confirm", vi.fn(() => true));
   vi.stubGlobal("fetch", async (path: string, init: RequestInit = {}) => {
@@ -107,12 +107,63 @@ test("a new family link is shown once with a copy button", async () => {
   replies["POST /admin/families"] = { family_id: 8, link: "http://localhost:8000/#invite=fake" };
   render(<App />);
   fireEvent.change(await screen.findByLabelText(ar.adminLabel), { target: { value: "New family" } });
-  fireEvent.click(button(ar.adminCreate));
+  fireEvent.click(screen.getByRole("button", { name: ar.adminCreate, hidden: true }));
   await screen.findByDisplayValue("http://localhost:8000/#invite=fake");
-  expect(JSON.parse(called("POST /admin/families")!.body as string)).toEqual({ seats: 1, label: "New family" });
+  expect(JSON.parse(called("POST /admin/families")!.body as string)).toEqual(
+    { seats: 1, label: "New family", student_ids: [] });
   fireEvent.click(button(ar.adminCopy));
   await screen.findByRole("button", { name: ar.adminCopied });
   expect(writeText).toHaveBeenCalledWith("http://localhost:8000/#invite=fake");
+});
+
+test("siblings are found by their father, confirmed, and linked in one step", async () => {
+  const child = { student_id: 21, name: "Omar Sami Adam Fakename", grade: "7", section: "A", family_id: null };
+  replies["POST /admin/fathers/find"] = [
+    { father: "Sami Adam Fakename", similar: true, children: [
+      child, { ...child, student_id: 22, name: "Lina Sami Adam Fakename" },
+      { ...child, student_id: 23, name: "Zain Sami Adam Fakename" },
+      { ...child, student_id: 24, name: "Hala Sami Adam Fakename", family_id: 4 },
+    ] },
+  ];
+  replies["POST /admin/families"] = { family_id: 8, link: "http://localhost:8000/#invite=siblings" };
+  render(<App />);
+  const input = await screen.findByLabelText(ar.adminFather);
+  fireEvent.change(input, { target: { value: "sami" } });
+  fireEvent.click(button(ar.adminFindFather));
+  await screen.findByText(ar.adminSimilar);
+  expect(JSON.parse(called("POST /admin/fathers/find")!.body as string)).toEqual({ name: "sami" });
+  expect(screen.getAllByRole("checkbox")).toHaveLength(3);
+  fireEvent.click(screen.getByRole("checkbox", { name: /Zain/ }));
+  fireEvent.click(button(translate("ar", "adminCreateSiblings", { count: "2" })));
+  await screen.findByDisplayValue("http://localhost:8000/#invite=siblings");
+  expect(JSON.parse(called("POST /admin/families")!.body as string)).toEqual(
+    { seats: 2, label: "Sami Adam Fakename", student_ids: [21, 22] });
+  expect(screen.queryByRole("checkbox")).toBeNull();
+});
+
+test("class links are saved after confirmation, and classes that failed are listed", async () => {
+  replies["GET /admin/classes"] = [
+    { class_id: 1, grade: "5", section: "B", subject: "Math", joined: 2, skipped_families: [] },
+    { class_id: 2, grade: "5", section: "B", subject: "Science", joined: 0, skipped_families: [4, 7] },
+  ];
+  replies["POST /admin/classes/check"] = {
+    problems: [{ row: 3, codes: ["code_mismatch"], same_as_row: null }], changes: null };
+  render(<App />);
+  await screen.findByText(translate("ar", "adminSkippedClass", { subject: "Science", grade: "5", section: "B", ids: "4, 7" }));
+  screen.getByText(translate("ar", "adminClassSection", { grade: "5", section: "B", subjects: `Math (2)${ar.listSeparator}Science (0)` }));
+  const file = new File(["fake"], "classes.xlsx");
+  fireEvent.change(screen.getByLabelText(ar.adminClassFile), { target: { files: [file] } });
+  fireEvent.click(button(ar.adminCheckClasses));
+  await screen.findByText(translate("ar", "adminRow", { text: ar.row_code_mismatch, count: "1", rows: "3" }));
+  expect(screen.queryByRole("button", { name: ar.adminSaveClasses })).toBeNull();
+
+  replies["POST /admin/classes/check"] = { problems: [], changes: { added: 1, updated: 2, unchanged: 3, removed: 4 } };
+  await waitFor(() => expect(screen.getByRole("main").getAttribute("aria-busy")).toBe("false"));
+  fireEvent.click(button(ar.adminCheckClasses));
+  await screen.findByText(translate("ar", "adminClassChanges", { added: "1", updated: "2", unchanged: "3", removed: "4" }));
+  fireEvent.click(button(ar.adminSaveClasses));
+  await screen.findByText(ar.adminClassesSaved);
+  expect(called("POST /admin/classes/import?added=1&updated=2&unchanged=3&removed=4")!.body).toBe(file);
 });
 
 test("removals and a new link need confirmation, and a locked family can be unlocked", async () => {

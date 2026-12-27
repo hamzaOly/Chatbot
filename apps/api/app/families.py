@@ -4,7 +4,7 @@ import argparse
 import hashlib
 import os
 import secrets
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -20,13 +20,15 @@ from .auth import AMMAN, NO_STORE, Auth, SignedInUser, mask_email
 from .crypto import SecretKeyError, TokenCipher, load_cipher
 from .db import make_engine, make_session_factory
 from .models import AppUser, AuditEvent, Family, FamilyChild, FamilyMember, Section, Student, Term
-from .names import NameIndex, load_name_index, normalize
+from .names import NameIndex, father_names, load_name_index, normalize
+from .student_list import section_order
 
 
 EXTRA_ACCOUNTS = 2
 MAX_FAILED_ATTEMPTS = 3
 MAX_SEATS = 20
 MAX_FOUND_STUDENTS = 20
+MAX_FOUND_FATHERS = 20
 DEFAULT_PUBLIC_URL = "http://localhost:8000"
 
 InvitationStatus = Literal[
@@ -81,6 +83,16 @@ class FoundStudent(ChildInfo):
 
 
 @dataclass(frozen=True)
+class FatherInfo:
+    """Students whose father, grandfather, and family names are equal. They are probably siblings."""
+
+    father: str = field(repr=False)
+    # Another result has the same father and grandfather with a different family name.
+    similar: bool
+    children: list[FoundStudent] = field(repr=False)
+
+
+@dataclass(frozen=True)
 class MemberInfo:
     user_id: int
     email: str
@@ -109,6 +121,12 @@ def _hash(value: str) -> str:
     return hashlib.sha256(value.encode("utf-8")).hexdigest()
 
 
+def _words(text: str) -> list[str]:
+    """The typed words, or nothing when they are too short to search for."""
+    words = [word for word in map(normalize, text.split()) if word]
+    return words if sum(map(len, words)) > 1 else []
+
+
 @dataclass
 class Families:
     cipher: TokenCipher
@@ -116,7 +134,7 @@ class Families:
     sessions: sessionmaker[Session]
     clock: Callable[[], datetime] = lambda: datetime.now(UTC)
 
-    def _open_term(self, session: Session) -> Term:
+    def open_term(self, session: Session) -> Term:
         term = session.scalar(select(Term).where(Term.is_current))
         if term is None or term.ends_on < self.clock().astimezone(AMMAN).date():
             raise FamilyError("no_term", "There is no current term, or it has ended. Set the term first.")
@@ -253,18 +271,37 @@ class Families:
             raise FamilyError("no_family", f"No family with ID {family_id}.")
         return family
 
-    def create(self, seats: int, label: str | None = None, actor_id: int | None = None) -> NewLink:
+    def create(
+        self, seats: int, label: str | None = None, actor_id: int | None = None,
+        student_ids: Sequence[int] = (),
+    ) -> NewLink:
+        """Create a family, with the children the administrator already chose for it."""
         if not 1 <= seats <= MAX_SEATS:
             raise FamilyError("seats_range", f"Seats must be from 1 to {MAX_SEATS}.")
+        chosen = sorted(set(student_ids))
+        if len(chosen) > seats:
+            raise FamilyError("seats_full", "There are more children than seats.")
         token = secrets.token_urlsafe(32)
         with self.sessions.begin() as session:
+            term = self.open_term(session)
+            students = session.scalars(
+                select(Student).where(Student.id.in_(chosen), Student.term_id == term.id)
+                .order_by(Student.id).with_for_update()
+            ).all()
+            if len(students) != len(chosen):
+                raise FamilyError("no_student", "A chosen student is not in the current term.")
+            if session.scalar(select(FamilyChild).where(FamilyChild.student_id.in_(chosen)).limit(1)):
+                raise FamilyError("student_taken", "A chosen student is already in a family.")
             family = Family(
-                term_id=self._open_term(session).id, seats=seats, link_hash=_hash(token),
+                term_id=term.id, seats=seats, link_hash=_hash(token),
                 encrypted_label=self.cipher.encrypt(label.strip()) if label and label.strip() else None,
             )
             session.add(family)
             session.flush()
             self._audit(session, actor_id, "create_family", family.id, seats=seats)
+            for student_id in chosen:
+                session.add(FamilyChild(family_id=family.id, student_id=student_id))
+                self._audit(session, actor_id, "link_child", family.id, student_id=student_id)
             return NewLink(family.id, token)
 
     def replace_link(self, family_id: int, actor_id: int | None = None) -> NewLink:
@@ -309,31 +346,55 @@ class Families:
             rows = session.execute(
                 select(Student.id, Section.grade, Section.name)
                 .join(Section, Section.id == Student.section_id)
-                .where(Student.term_id == self._open_term(session).id,
+                .where(Student.term_id == self.open_term(session).id,
                        Student.name_hash == self.names.hash(name))
                 .order_by(Student.id)
             )
             return [tuple(row) for row in rows]
 
-    def search_students(self, text: str) -> list[FoundStudent]:
-        """Current students whose name contains every typed word, for the administrator only.
-
-        The stored hash finds only full names, so this reads the names of the whole term.
-        """
-        words = [word for word in map(normalize, text.split()) if word]
-        if sum(map(len, words)) < 2:
-            return []
-        found = []
+    def _current_students(self) -> list[FoundStudent]:
+        """The stored hash finds only full names, so searches read the names of the whole term."""
         with self.sessions() as session:
-            for student, section, family_id in session.execute(
-                select(Student, Section, FamilyChild.family_id)
-                .join(Section, Section.id == Student.section_id)
-                .outerjoin(FamilyChild, FamilyChild.student_id == Student.id)
-                .where(Student.term_id == self._open_term(session).id)
-            ):
-                name = self.cipher.decrypt(student.encrypted_name).value
-                if all(word in normalize(name) for word in words):
-                    found.append(FoundStudent(student.id, section.grade, section.name, name, family_id))
+            return [
+                FoundStudent(
+                    student.id, section.grade, section.name,
+                    self.cipher.decrypt(student.encrypted_name).value, family_id,
+                )
+                for student, section, family_id in session.execute(
+                    select(Student, Section, FamilyChild.family_id)
+                    .join(Section, Section.id == Student.section_id)
+                    .outerjoin(FamilyChild, FamilyChild.student_id == Student.id)
+                    .where(Student.term_id == self.open_term(session).id)
+                    .order_by(Student.id)
+                )
+            ]
+
+    def search_fathers(self, text: str) -> list[FatherInfo]:
+        """Group students by their father's full name, for the administrator to confirm as siblings."""
+        words = _words(text)
+        groups: dict[tuple[str, ...], list[FoundStudent]] = defaultdict(list)
+        for student in self._current_students() if words else []:
+            names = father_names(student.name)
+            plain = tuple(map(normalize, names))
+            if len(names) > 1 and all(word in "".join(plain) for word in words):
+                groups[plain].append(student)
+        for children in groups.values():
+            children.sort(key=lambda item: (section_order((item.grade, item.section)), normalize(item.name)))
+        # The father's own name comes before the same name as a grandfather or family name.
+        order = sorted(groups, key=lambda key: (not "".join(key).startswith(normalize(text)), key))
+        same_two = Counter(key[:2] for key in groups)
+        return [
+            FatherInfo(" ".join(father_names(groups[key][0].name)), same_two[key[:2]] > 1, groups[key])
+            for key in order[:MAX_FOUND_FATHERS]
+        ]
+
+    def search_students(self, text: str) -> list[FoundStudent]:
+        """Current students whose name contains every typed word, for the administrator only."""
+        words = _words(text)
+        found = [
+            student for student in (self._current_students() if words else [])
+            if all(word in normalize(student.name) for word in words)
+        ]
         # A full name gives only its owners, not longer or similar names with the same words.
         found = [item for item in found if normalize(item.name) == normalize(text)] or found
         found.sort(key=lambda item: (normalize(item.name), item.student_id))
@@ -362,7 +423,7 @@ class Families:
         moved = carried = 0
         review = []
         with self.sessions.begin() as session:
-            term = self._open_term(session)
+            term = self.open_term(session)
             families = session.scalars(
                 select(Family).where(Family.term_id != term.id).order_by(Family.id).with_for_update()
             ).all()

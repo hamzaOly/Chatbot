@@ -2,7 +2,7 @@ import type { Child, Topic } from "./api";
 import { vocabularies } from "./i18n";
 
 export type SmallTalk = "hello" | "welcomeBack" | "notUnderstood" | "onlyCurrentDay" | "whichTopic";
-export type Meaning = { children: Child[]; topics: Topic[] } | { reply: SmallTalk; child?: Child };
+export type Meaning = { children: Child[]; topics: Topic[] } | { enroll: Child } | { reply: SmallTalk; child?: Child };
 
 const letters: Record<string, string> = Object.assign({}, ...vocabularies.map((item) => item.letters));
 
@@ -15,10 +15,10 @@ export function normalize(text: string) {
 
 const split = (text: string) => normalize(text).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
 
-type WordList = "homework" | "lessons" | "ignored" | "otherDays" | "greetings" | "thanks" | "prefixes" | "compoundNames";
+type WordList = "homework" | "lessons" | "classes" | "ignored" | "otherDays" | "greetings" | "thanks" | "prefixes" | "compoundNames";
 const list = (name: WordList) => vocabularies.flatMap((item) => (item[name] as string[]).map(normalize));
 const words = {
-  homework: list("homework"), lessons: list("lessons"), ignored: list("ignored"),
+  homework: list("homework"), lessons: list("lessons"), classes: list("classes"), ignored: list("ignored"),
   otherDays: list("otherDays"), greetings: list("greetings"), thanks: list("thanks"),
   prefixes: ["", ...list("prefixes")], compoundNames: list("compoundNames"),
 };
@@ -62,6 +62,7 @@ export function understand(text: string, children: Child[], selected: Child, pre
   const named = findNamed(tokens, children);
   const topics = (["lessons", "homework"] as const).filter((topic) => contains(words[topic]));
 
+  if (contains(words.classes)) return { enroll: named[0] ?? selected };
   if (contains(words.otherDays)) return { reply: "onlyCurrentDay" };
   if (topics.length) return { children: named.length ? named : [selected], topics };
   if (named.length && previous.length) return { children: named, topics: previous };

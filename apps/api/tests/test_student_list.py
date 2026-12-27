@@ -13,7 +13,7 @@ from app.crypto import TokenCipher
 from app.models import AuditEvent, Family, FamilyChild, Section, Student, Term
 from app.names import NameIndex
 from app.student_list import (
-    ListedStudent, StudentListError, StudentLists, check_rows, main, parse_grade, read_rows,
+    ListedStudent, StudentListError, StudentLists, check_rows, main, parse_class, parse_grade, read_file, read_rows,
 )
 from db_support import MigratedDatabaseCase
 from test_names import arabic
@@ -45,7 +45,7 @@ class WorkbookCase(unittest.TestCase):
 
 class CheckTests(WorkbookCase):
     def check(self, *rows, **options):
-        return check_rows(read_rows(self.write(*rows, **options)))
+        return check_rows(read_rows(read_file(self.write(*rows, **options))))
 
     def test_accepts_a_clean_list_and_counts_shared_names(self):
         checked = self.check([MAYA, 5, "B"], [None, None, None], [f"  {MAYA.upper()} ", 6.0, "A"], [LINA, "kg 1", "A"])
@@ -60,14 +60,33 @@ class CheckTests(WorkbookCase):
             [MAYA, 5, "B"], ["Maya Sami", 5, "B"], [None, 5, "B"], [LINA, 13, "B"], [LINA, 5, None],
             [f"{LINA} 0790000000", 5, "B"], [LINA, 5, "B", "0790000000"], [MAYA, "05", "b"],
         )
-        self.assertEqual([problem.split(":")[0] for problem in checked.problems],
+        self.assertEqual([str(problem).split(":")[0] for problem in checked.problems],
                          [f"Row {number}" for number in range(3, 10)])
-        report = " ".join(checked.problems)
+        report = " ".join(map(str, checked.problems))
         for expected in ("fewer than 4", "is empty", "1 to 12", "section is empty", "numbers or symbols",
-                         "only three columns", "in row 2"):
+                         "only three columns", "earlier row, row 2"):
             self.assertIn(expected, report)
         for private in ("Maya", "Lina", "079"):
             self.assertNotIn(private, report)
+
+    def test_accepts_the_grade_and_section_in_one_column(self):
+        beh = arabic("b")
+        checked = self.check([MAYA, f"KG2 {beh}"], [OMAR, "5 B"], [LINA, "B 10"], headings=["Name", "Grade, section"])
+        self.assertEqual(checked.problems, [])
+        self.assertEqual([(item.grade, item.section) for item in checked.students],
+                         [("KG2", beh), ("5", "B"), ("10", "B")])
+
+        checked = self.check([MAYA, "KG2 A / KG2 B"], [OMAR, "Fifth B"], [LINA, 5], [LINA, None],
+                             headings=["Name", "Class"])
+        self.assertEqual([problem.codes for problem in checked.problems],
+                         [["two_sections"], ["class_invalid"], ["class_invalid"], ["class_invalid"]])
+        with self.assertRaisesRegex(StudentListError, "headings"):
+            self.check([MAYA, "KG2 B"], headings=None)
+
+    def test_class_cells(self):
+        for value, expected in (("KG 2 B", ("KG2", "B")), ("  12   A1 ", ("12", "A1")), ("13 B", "class_invalid"),
+                                ("KG2 B / x", "class_invalid"), ("/", "class_invalid"), ("KG2", "class_invalid")):
+            self.assertEqual(parse_class(value), expected, value)
 
     def test_refuses_unusable_files(self):
         cases = {
@@ -77,12 +96,12 @@ class CheckTests(WorkbookCase):
         }
         for message, make in cases.items():
             with self.subTest(message), self.assertRaisesRegex(StudentListError, message):
-                check_rows(read_rows(make()))
+                check_rows(read_rows(read_file(make())))
         fake = self.folder / "fake.xlsx"
         fake.write_text("not a workbook", encoding="utf-8")
         for path in (fake, self.folder / "missing.xlsx"):
             with self.assertRaisesRegex(StudentListError, "could not be opened"):
-                read_rows(path)
+                read_rows(read_file(path))
 
     def test_grades(self):
         digits = "\N{ARABIC-INDIC DIGIT ONE}\N{ARABIC-INDIC DIGIT ZERO}"

@@ -1,0 +1,148 @@
+import hashlib
+from datetime import timedelta
+from io import BytesIO
+
+from fastapi.testclient import TestClient
+from openpyxl import Workbook
+from sqlalchemy import select
+
+from app.auth import Auth
+from app.main import create_app
+from app.models import AppUser, AuditEvent, UserSession
+from app.student_list import MAX_FILE_BYTES
+from test_families import LINA, MAYA, OMAR, OTHER, SHARED, STUDENTS, FamilyCase
+
+ORIGIN = {"Origin": "http://localhost:8000"}
+
+
+def workbook(*rows):
+    book, output = Workbook(), BytesIO()
+    for row in (["Name", "Grade", "Section"], *rows):
+        book.active.append(row)
+    book.save(output)
+    return output.getvalue()
+
+
+class AdminRouteTests(FamilyCase):
+    def setUp(self):
+        super().setUp()
+        auth = Auth("fake-client", None, self.cipher, self.sessions, clock=lambda: self.now)
+        self.app = create_app(auth=auth, families=self.families)
+        self.client = self.enterContext(TestClient(self.app, base_url="https://testserver"))
+        with self.sessions.begin() as session:
+            session.get(AppUser, 9).role = "admin"
+            session.add_all(
+                UserSession(
+                    token_hash=hashlib.sha256(f"session-{user_id}".encode()).hexdigest(), user_id=user_id,
+                    client="web", signed_in_at=self.now, expires_at=self.now + timedelta(hours=12),
+                )
+                for user_id in (1, 9)
+            )
+        self.client.cookies.set("al_safwa_session", "session-9")
+
+    def post(self, path, body=None, **options):
+        return self.client.post(f"/admin{path}", json=body, headers=ORIGIN, **options)
+
+    def upload(self, path, content, **params):
+        return self.client.post(f"/admin/students/{path}", content=content, headers=ORIGIN, params=params)
+
+    def test_every_route_needs_the_administrator_and_the_assistants_origin(self):
+        paths = [
+            ("GET", "/term"), ("POST", "/term"), ("POST", "/students/check"), ("POST", "/students/import"),
+            ("POST", "/students/find"), ("GET", "/families"), ("POST", "/families"),
+            ("POST", "/families/carry-over"), ("POST", "/families/1/link"), ("POST", "/families/1/unlock"),
+            ("POST", "/families/1/seats"), ("POST", "/families/1/children"),
+            ("POST", "/families/1/children/1/remove"), ("POST", "/families/1/members/1/remove"),
+        ]
+        for method, path in paths:
+            with self.subTest(path=path, method=method):
+                url = f"/admin{path}"
+                self.client.cookies.set("al_safwa_session", "session-1")
+                self.assertEqual(self.client.request(method, url, headers=ORIGIN).status_code, 403)
+                self.client.cookies.set("al_safwa_session", "unknown")
+                self.assertEqual(self.client.request(method, url, headers=ORIGIN).status_code, 401)
+                if method == "POST":
+                    self.client.cookies.set("al_safwa_session", "session-9")
+                    self.assertEqual(
+                        self.client.request(method, url, headers={"Origin": "https://evil.test"}).status_code, 403)
+
+    def test_term_and_list_import_with_confirmation(self):
+        before = self.client.get("/admin/term")
+        self.assertEqual(before.headers["cache-control"], "no-store")
+        self.assertEqual(sum(item["students"] for item in before.json()["sections"]), len(STUDENTS))
+
+        content = workbook([MAYA, 6, "B"], [LINA, 1, "A"])
+        checked = self.upload("check", content).json()
+        self.assertEqual(checked["problems"], [])
+        self.assertEqual(checked["changes"], {
+            "added": 0, "moved": 1, "unchanged": 1, "removed": 4, "removed_from_families": 0,
+        })
+        stale = self.upload("import", content, **{**checked["changes"], "added": 5})
+        self.assertEqual((stale.status_code, stale.json()["detail"]), (409, {"code": "list_changed"}))
+        self.assertEqual(self.client.get("/admin/term").json(), before.json())
+
+        saved = self.upload("import", content, **checked["changes"])
+        self.assertEqual(saved.json()["sections"], [
+            {"grade": "1", "section": "A", "students": 1}, {"grade": "6", "section": "B", "students": 1},
+        ])
+        with self.sessions() as session:
+            event = session.scalars(select(AuditEvent).where(AuditEvent.action == "import_students")
+                                    .order_by(AuditEvent.id.desc())).first()
+        self.assertEqual((event.actor_user_id, event.details), (9, checked["changes"]))
+
+        renewed = self.post("/term", {"name": "Next", "starts_on": "2027-09-01", "ends_on": "2028-01-15"})
+        self.assertEqual((renewed.json()["name"], renewed.json()["sections"]), ("Next", []))
+        wrong = self.post("/term", {"name": "Bad", "starts_on": "2027-09-01", "ends_on": "2027-01-15"})
+        self.assertEqual(wrong.json()["detail"], {"code": "term_dates"})
+
+    def test_a_bad_file_reports_rows_without_names_and_cannot_be_imported(self):
+        content = workbook(["Maya Fakename", 5, "B"], [LINA, 99, "A"], [OMAR, 5, "A"], [OMAR, 5, "a"])
+        checked = self.upload("check", content)
+        self.assertEqual(checked.json()["problems"], [
+            {"row": 2, "codes": ["name_short"], "same_as_row": None},
+            {"row": 3, "codes": ["grade_invalid"], "same_as_row": None},
+            {"row": 5, "codes": ["duplicate"], "same_as_row": 4},
+        ])
+        self.assertIsNone(checked.json()["changes"])
+        self.assertNotIn("Fakename", checked.text)
+        zeros = dict(added=0, moved=0, unchanged=0, removed=0, removed_from_families=0)
+        self.assertEqual(self.upload("import", content, **zeros).status_code, 409)
+        for bad, code in ((b"not excel", "file_unreadable"), (b"", "file_unreadable"),
+                          (b"x" * (MAX_FILE_BYTES + 1), "file_too_large")):
+            self.assertEqual(self.upload("check", bad).json()["detail"], {"code": code})
+
+    def test_family_management(self):
+        created = self.post("/families", {"seats": 2, "label": "Fake family"}).json()
+        family, token = f"/families/{created['family_id']}", created["link"].split("#invite=")[1]
+        self.submit(token, 1, MAYA)
+        for _ in range(3):
+            self.submit(token, 2, OTHER)
+        listed = self.client.get("/admin/families")
+        info, = listed.json()
+        self.assertEqual((info["label"], info["seats"], info["account_limit"], info["locked"]),
+                         ("Fake family", 2, 4, True))
+        self.assertEqual([(child["name"], child["grade"]) for child in info["children"]], [(MAYA, "5")])
+        self.assertEqual(info["members"], [{"user_id": 1, "email": "u***@example.test"}])
+        self.assertNotIn(token, listed.text)
+
+        self.assertEqual(self.post(f"{family}/unlock").json(), {"done": True})
+        found = self.post("/students/find", {"name": SHARED}).json()
+        self.assertEqual(len(found), 2)
+        self.assertEqual(self.post(f"{family}/children", {"student_id": found[0]["student_id"]}).status_code, 200)
+        self.assertEqual(self.post(f"{family}/seats", {"seats": 1}).json()["detail"], {"code": "seats_in_use"})
+        self.assertEqual(self.post(f"{family}/seats", {"seats": 21}).status_code, 422)
+        self.assertEqual(self.post(f"{family}/children/{found[0]['student_id']}/remove").status_code, 200)
+        self.assertEqual(self.post(f"{family}/seats", {"seats": 1}).status_code, 200)
+
+        replaced = self.post(f"{family}/link").json()["link"]
+        self.assertEqual(self.families.invitation(token, 1).status, "invalid")
+        self.assertEqual(self.families.invitation(replaced.split("#invite=")[1], 1).status, "member")
+        self.assertEqual(self.post(f"{family}/members/1/remove").status_code, 200)
+        self.assertEqual(self.client.get("/children", headers={"Authorization": "Bearer session-1"}).json(), [])
+        self.assertEqual(self.post("/families/999/unlock").json()["detail"], {"code": "no_family"})
+        self.assertEqual(self.post("/families/carry-over").json(),
+                         {"families": 0, "children": 0, "families_to_review": []})
+        with self.sessions() as session:
+            actors = {event.actor_user_id for event in session.scalars(
+                select(AuditEvent).where(AuditEvent.action.in_(["create_family", "unlock_family", "remove_child"])))}
+        self.assertEqual(actors, {9})

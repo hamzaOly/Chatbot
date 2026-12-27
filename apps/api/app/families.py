@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import os
 import secrets
+from collections import defaultdict
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -42,6 +43,10 @@ InvitationStatus = Literal[
 class FamilyError(Exception):
     """An administrative action was refused. The message contains no names."""
 
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(message)
+        self.code = code
+
 
 @dataclass(frozen=True)
 class Invitation:
@@ -55,6 +60,36 @@ class Invitation:
 class NewLink:
     family_id: int
     token: str = field(repr=False)
+
+
+def family_link(link: NewLink) -> str:
+    return f"{os.getenv('PUBLIC_URL', DEFAULT_PUBLIC_URL).rstrip('/')}/#invite={link.token}"
+
+
+@dataclass(frozen=True)
+class ChildInfo:
+    student_id: int
+    grade: str
+    section: str
+    name: str = field(repr=False)
+
+
+@dataclass(frozen=True)
+class MemberInfo:
+    user_id: int
+    email: str
+
+
+@dataclass(frozen=True)
+class FamilyInfo:
+    family_id: int
+    label: str | None = field(repr=False)
+    seats: int
+    account_limit: int
+    locked: bool
+    in_current_term: bool
+    children: list[ChildInfo]
+    members: list[MemberInfo]
 
 
 @dataclass(frozen=True)
@@ -78,7 +113,7 @@ class Families:
     def _open_term(self, session: Session) -> Term:
         term = session.scalar(select(Term).where(Term.is_current))
         if term is None or term.ends_on < self.clock().astimezone(AMMAN).date():
-            raise FamilyError("There is no current term, or it has ended. Set the term first.")
+            raise FamilyError("no_term", "There is no current term, or it has ended. Set the term first.")
         return term
 
     # Joining. The family row stays locked, so limits hold when requests arrive together.
@@ -209,12 +244,12 @@ class Families:
     def _family(self, session: Session, family_id: int) -> Family:
         family = session.get(Family, family_id, with_for_update=True)
         if family is None:
-            raise FamilyError(f"No family with ID {family_id}.")
+            raise FamilyError("no_family", f"No family with ID {family_id}.")
         return family
 
     def create(self, seats: int, label: str | None = None, actor_id: int | None = None) -> NewLink:
         if not 1 <= seats <= MAX_SEATS:
-            raise FamilyError(f"Seats must be from 1 to {MAX_SEATS}.")
+            raise FamilyError("seats_range", f"Seats must be from 1 to {MAX_SEATS}.")
         token = secrets.token_urlsafe(32)
         with self.sessions.begin() as session:
             family = Family(
@@ -242,14 +277,14 @@ class Families:
 
     def set_seats(self, family_id: int, seats: int, actor_id: int | None = None) -> None:
         if not 1 <= seats <= MAX_SEATS:
-            raise FamilyError(f"Seats must be from 1 to {MAX_SEATS}.")
+            raise FamilyError("seats_range", f"Seats must be from 1 to {MAX_SEATS}.")
         with self.sessions.begin() as session:
             family = self._family(session, family_id)
             if (
                 seats < len(self._children(session, family_id))
                 or seats + EXTRA_ACCOUNTS < self._count_members(session, family_id)
             ):
-                raise FamilyError("The family already has more children or accounts than that allows.")
+                raise FamilyError("seats_in_use", "The family already has more children or accounts than that allows.")
             family.seats = seats
             self._audit(session, actor_id, "set_family_seats", family_id, seats=seats)
 
@@ -258,7 +293,7 @@ class Families:
             self._family(session, family_id)
             member = session.get(FamilyMember, (family_id, user_id))
             if member is None:
-                raise FamilyError("That account is not in this family.")
+                raise FamilyError("no_member", "That account is not in this family.")
             session.delete(member)
             self._audit(session, actor_id, "remove_family_member", family_id, user_id=user_id)
 
@@ -280,11 +315,11 @@ class Families:
             family = self._family(session, family_id)
             student = session.get(Student, student_id, with_for_update=True)
             if student is None or student.term_id != family.term_id:
-                raise FamilyError(f"No student with ID {student_id} in this family's term.")
+                raise FamilyError("no_student", f"No student with ID {student_id} in this family's term.")
             if session.scalar(select(FamilyChild).where(FamilyChild.student_id == student_id)):
-                raise FamilyError("That student is already in a family.")
+                raise FamilyError("student_taken", "That student is already in a family.")
             if len(self._children(session, family_id)) >= family.seats:
-                raise FamilyError("The family has no free seat.")
+                raise FamilyError("seats_full", "The family has no free seat.")
             session.add(FamilyChild(family_id=family_id, student_id=student_id))
             self._audit(session, actor_id, "link_child", family_id, student_id=student_id)
 
@@ -319,29 +354,56 @@ class Families:
                 self._audit(session, actor_id, "carry_over_family", family.id, children=len(new_ids))
         return CarryOver(moved, carried, review)
 
-    def describe(self) -> list[str]:
-        """One line per family for the local command, with masked emails and no child names."""
-        lines = []
+    def remove_child(self, family_id: int, student_id: int, actor_id: int | None = None) -> None:
+        """Undo a child confirmed by mistake. The seat becomes free."""
+        with self.sessions.begin() as session:
+            self._family(session, family_id)
+            child = session.get(FamilyChild, (family_id, student_id))
+            if child is None:
+                raise FamilyError("no_student", "That student is not in this family.")
+            session.delete(child)
+            self._audit(session, actor_id, "remove_child", family_id, student_id=student_id)
+
+    def overview(self) -> list[FamilyInfo]:
+        """Every family for the administrator, with children's names and masked emails."""
+        children: dict[int, list[ChildInfo]] = defaultdict(list)
+        members: dict[int, list[MemberInfo]] = defaultdict(list)
         with self.sessions() as session:
-            rows = session.execute(
-                select(Family, Term).join(Term, Term.id == Family.term_id).order_by(Family.id)
-            )
-            for family, term in rows.all():
-                members = session.scalars(
-                    select(AppUser).join(FamilyMember, FamilyMember.user_id == AppUser.id)
-                    .where(FamilyMember.family_id == family.id).order_by(AppUser.id)
-                ).all()
-                label = self.cipher.decrypt(family.encrypted_label).value if family.encrypted_label else "-"
-                emails = ", ".join(
-                    f"{user.id}:{mask_email(self.cipher.decrypt(user.encrypted_email).value)}" for user in members
+            for family_id, student, section in session.execute(
+                select(FamilyChild.family_id, Student, Section)
+                .join(Student, Student.id == FamilyChild.student_id)
+                .join(Section, Section.id == Student.section_id)
+                .order_by(FamilyChild.created_at, Student.id)
+            ):
+                name = self.cipher.decrypt(student.encrypted_name).value
+                children[family_id].append(ChildInfo(student.id, section.grade, section.name, name))
+            for family_id, user in session.execute(
+                select(FamilyMember.family_id, AppUser).join(AppUser, AppUser.id == FamilyMember.user_id)
+                .order_by(FamilyMember.created_at, AppUser.id)
+            ):
+                email = mask_email(self.cipher.decrypt(user.encrypted_email).value)
+                members[family_id].append(MemberInfo(user.id, email))
+            return [
+                FamilyInfo(
+                    family.id,
+                    self.cipher.decrypt(family.encrypted_label).value if family.encrypted_label else None,
+                    family.seats, family.seats + EXTRA_ACCOUNTS, family.locked_at is not None,
+                    term.is_current, children[family.id], members[family.id],
                 )
-                lines.append(
-                    f"{family.id}  {label}  children {len(self._children(session, family.id))}/{family.seats}"
-                    f"  accounts {len(members)}/{family.seats + EXTRA_ACCOUNTS}"
-                    f"  {'LOCKED' if family.locked_at else 'open'}"
-                    f"{'' if term.is_current else '  earlier term'}  [{emails}]"
+                for family, term in session.execute(
+                    select(Family, Term).join(Term, Term.id == Family.term_id).order_by(Family.id)
                 )
-        return lines
+            ]
+
+    def describe(self) -> list[str]:
+        """One line per family for the local command, without children's names."""
+        return [
+            f"{item.family_id}  {item.label or '-'}  children {len(item.children)}/{item.seats}"
+            f"  accounts {len(item.members)}/{item.account_limit}  {'LOCKED' if item.locked else 'open'}"
+            f"{'' if item.in_current_term else '  earlier term'}"
+            f"  [{', '.join(f'{member.user_id}:{member.email}' for member in item.members)}]"
+            for item in self.overview()
+        ]
 
 
 @dataclass(frozen=True)
@@ -425,9 +487,8 @@ def main(argv: Sequence[str] | None = None, output: TextIO = stdout, families: F
         print(text, file=output)
 
     def show(link: NewLink) -> None:
-        base = os.getenv("PUBLIC_URL", DEFAULT_PUBLIC_URL).rstrip("/")
         say(f"Family {link.family_id}. This link is shown only once:")
-        say(f"{base}/#invite={link.token}")
+        say(family_link(link))
 
     try:
         families = families or Families(load_cipher(), load_name_index(), make_session_factory(make_engine()))

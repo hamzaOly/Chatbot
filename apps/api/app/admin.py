@@ -1,0 +1,174 @@
+"""Administrator routes for the term, the student list, and families."""
+
+from datetime import date
+from typing import Annotated, Any
+
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field
+
+from .auth import NO_STORE, Auth, SignedInUser
+from .families import MAX_SEATS, Families, FamilyError, family_link
+from .student_list import (
+    MAX_FILE_BYTES, Changes, StudentListError, StudentLists, check_rows, count_sections, read_rows,
+)
+
+
+class TermRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=50)
+    starts_on: date
+    ends_on: date
+
+
+class SeatsRequest(BaseModel):
+    seats: int = Field(ge=1, le=MAX_SEATS)
+
+
+class FamilyRequest(SeatsRequest):
+    label: str | None = Field(default=None, max_length=100)
+
+
+class FindRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+
+
+class ChildRequest(BaseModel):
+    student_id: int
+
+
+async def _upload(request: Request) -> bytes:
+    """Read the raw file from the request body and stop early when it is too large."""
+    content = bytearray()
+    async for part in request.stream():
+        content += part
+        if len(content) > MAX_FILE_BYTES:
+            raise StudentListError("file_too_large", "The file is larger than 5 MB.")
+    return bytes(content)
+
+
+def _refused(error: StudentListError | FamilyError) -> HTTPException:
+    return HTTPException(status_code=409, detail={"code": error.code}, headers=NO_STORE)
+
+
+def admin_router(families: Families, auth: Auth) -> APIRouter:
+    lists = StudentLists(families.cipher, families.names, families.sessions)
+
+    def no_store(response: Response) -> None:
+        response.headers.update(NO_STORE)
+
+    router = APIRouter(
+        prefix="/admin", include_in_schema=False, dependencies=[Depends(auth.require_admin), Depends(no_store)],
+    )
+    Admin = Annotated[SignedInUser, Depends(auth.require_admin)]
+
+    @router.get("/term")
+    def term() -> Any:
+        return lists.current_term()
+
+    @router.post("/term")
+    def set_term(body: TermRequest, admin: Admin) -> Any:
+        try:
+            lists.set_term(body.name, body.starts_on, body.ends_on, admin.user_id)
+        except StudentListError as error:
+            raise _refused(error) from None
+        return lists.current_term()
+
+    # The file is the raw request body and is never stored.
+    @router.post("/students/check")
+    async def check(request: Request) -> Any:
+        def work(content: bytes) -> dict[str, Any]:
+            checked = check_rows(read_rows(content))
+            return {
+                "problems": checked.problems,
+                "sections": count_sections(checked.students),
+                "shared_names": checked.shared_names,
+                "changes": None if checked.problems else lists.preview(checked.students),
+            }
+
+        try:
+            return await run_in_threadpool(work, await _upload(request))
+        except StudentListError as error:
+            raise _refused(error) from None
+
+    @router.post("/students/import")
+    async def import_students(request: Request, admin: Admin, expected: Annotated[Changes, Depends()]) -> Any:
+        """Save the file only when the changes are still the ones the administrator confirmed."""
+        def work(content: bytes) -> None:
+            checked = check_rows(read_rows(content))
+            if checked.problems:
+                raise StudentListError("list_changed", "The file has problems. Check it again.")
+            lists.replace(checked.students, expected, admin.user_id)
+
+        try:
+            await run_in_threadpool(work, await _upload(request))
+        except StudentListError as error:
+            raise _refused(error) from None
+        return await run_in_threadpool(lists.current_term)
+
+    # Names are sent in the body, so they do not reach access logs.
+    @router.post("/students/find")
+    def find(body: FindRequest) -> Any:
+        try:
+            return [
+                {"student_id": student_id, "grade": grade, "section": section}
+                for student_id, grade, section in families.find_students(body.name)
+            ]
+        except FamilyError as error:
+            raise _refused(error) from None
+
+    @router.get("/families")
+    def overview() -> Any:
+        return families.overview()
+
+    @router.post("/families")
+    def create(body: FamilyRequest, admin: Admin) -> Any:
+        try:
+            link = families.create(body.seats, body.label, admin.user_id)
+        except FamilyError as error:
+            raise _refused(error) from None
+        return {"family_id": link.family_id, "link": family_link(link)}
+
+    @router.post("/families/carry-over")
+    def carry_over(admin: Admin) -> Any:
+        try:
+            return families.carry_over(admin.user_id)
+        except FamilyError as error:
+            raise _refused(error) from None
+
+    @router.post("/families/{family_id}/link")
+    def replace_link(family_id: int, admin: Admin) -> Any:
+        try:
+            link = families.replace_link(family_id, admin.user_id)
+        except FamilyError as error:
+            raise _refused(error) from None
+        return {"family_id": link.family_id, "link": family_link(link)}
+
+    def change(action, *values) -> JSONResponse:
+        try:
+            action(*values)
+        except FamilyError as error:
+            raise _refused(error) from None
+        return JSONResponse({"done": True}, headers=NO_STORE)
+
+    @router.post("/families/{family_id}/unlock")
+    def unlock(family_id: int, admin: Admin) -> Any:
+        return change(families.unlock, family_id, admin.user_id)
+
+    @router.post("/families/{family_id}/seats")
+    def seats(family_id: int, body: SeatsRequest, admin: Admin) -> Any:
+        return change(families.set_seats, family_id, body.seats, admin.user_id)
+
+    @router.post("/families/{family_id}/children")
+    def add_child(family_id: int, body: ChildRequest, admin: Admin) -> Any:
+        return change(families.link_child, family_id, body.student_id, admin.user_id)
+
+    @router.post("/families/{family_id}/children/{student_id}/remove")
+    def remove_child(family_id: int, student_id: int, admin: Admin) -> Any:
+        return change(families.remove_child, family_id, student_id, admin.user_id)
+
+    @router.post("/families/{family_id}/members/{user_id}/remove")
+    def remove_member(family_id: int, user_id: int, admin: Admin) -> Any:
+        return change(families.remove_member, family_id, user_id, admin.user_id)
+
+    return router

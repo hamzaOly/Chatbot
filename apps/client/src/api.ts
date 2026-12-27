@@ -18,19 +18,23 @@ export interface InvitationReply {
 }
 
 export class ApiError extends Error {
-  constructor(readonly status: number) {
+  /** The code is present when the server names the reason, as administrator routes do. */
+  constructor(readonly status: number, readonly code?: string) {
     super(`Request failed with status ${status}`);
   }
 }
 
-async function request<T>(path: string, method = "GET", body?: unknown): Promise<T> {
+export async function request<T>(path: string, method = "GET", body?: unknown): Promise<T> {
   const response = await fetch(path, {
     method,
     credentials: "same-origin",
-    headers: body === undefined ? undefined : { "Content-Type": "application/json" },
-    body: body === undefined ? undefined : JSON.stringify(body),
+    headers: body === undefined || body instanceof Blob ? undefined : { "Content-Type": "application/json" },
+    body: body === undefined || body instanceof Blob ? body : JSON.stringify(body),
   });
-  if (!response.ok) throw new ApiError(response.status);
+  if (!response.ok) {
+    const reply = await response.json().catch(() => null);
+    throw new ApiError(response.status, reply?.detail?.code);
+  }
   return (await response.json()) as T;
 }
 

@@ -1,0 +1,401 @@
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { adminApi, type CheckedList, type Family, type FoundStudent, type NewLink, type RowProblem, type Term } from "./adminApi";
+import { ApiError } from "./api";
+import { codeKey, formatDate, type Language, type TextKey } from "./i18n";
+
+type Translate = (key: TextKey, values?: Record<string, string>) => string;
+/** Runs one change, shows its result, and returns undefined when it failed. */
+type Run = <T>(work: () => Promise<T>, done?: TextKey | null) => Promise<T | undefined>;
+
+interface Props { language: Language; t: Translate; onSessionEnded: () => void }
+
+/** One entry per kind of problem, because a wrong column repeats the same problem in every row. */
+function groupProblems(problems: RowProblem[]) {
+  const groups = new Map<string, number[]>();
+  for (const { row, codes } of problems) {
+    for (const code of codes) groups.set(code, [...(groups.get(code) ?? []), row]);
+  }
+  return groups;
+}
+
+/** Shorten sorted row numbers, such as 2-4, 9. The marks keep the order right in Arabic text. */
+export function rowRanges(rows: number[]) {
+  const ranges: [number, number][] = [];
+  for (const row of rows) {
+    const last = ranges.at(-1);
+    if (last && row === last[1] + 1) last[1] = row;
+    else ranges.push([row, row]);
+  }
+  return ranges.map(([from, to]) => (from === to ? `${from}` : `\u2066${from}-${to}\u2069`)).join(", ");
+}
+
+export function Admin({ language, t, onSessionEnded }: Props) {
+  const [term, setTerm] = useState<Term | null>();
+  const [families, setFamilies] = useState<Family[]>([]);
+  const [message, setMessage] = useState<{ key: TextKey; failed: boolean } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const sessionEnded = useRef(onSessionEnded);
+  sessionEnded.current = onSessionEnded;
+
+  const refresh = useCallback(async () => {
+    const [newTerm, newFamilies] = await Promise.all([adminApi.term(), adminApi.families()]);
+    setTerm(newTerm);
+    setFamilies(newFamilies);
+  }, []);
+
+  const load = useCallback(async () => {
+    setLoadFailed(false);
+    try {
+      await refresh();
+    } catch (reason) {
+      if (reason instanceof ApiError && reason.status === 401) sessionEnded.current();
+      else setLoadFailed(true);
+    }
+  }, [refresh]);
+
+  useEffect(() => { void load(); }, [load]);
+
+  const run: Run = async (work, done = "adminDone") => {
+    if (busy) return undefined;
+    setBusy(true);
+    setMessage(null);
+    try {
+      const result = await work();
+      await refresh();
+      if (done) setMessage({ key: done, failed: false });
+      return result;
+    } catch (reason) {
+      const error = reason instanceof ApiError ? reason : undefined;
+      if (error?.status === 401) sessionEnded.current();
+      else setMessage({ key: codeKey("error", error?.code, "adminFailed"), failed: true });
+      return undefined;
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (loadFailed) {
+    return (
+      <main className="welcome" role="alert">
+        <p>{t("connectionError")}</p>
+        <button className="primary" onClick={() => void load()}>{t("retry")}</button>
+      </main>
+    );
+  }
+  if (term === undefined) return <main className="welcome"><p role="status">{t("loading")}</p></main>;
+  return (
+    <main className="admin" aria-busy={busy}>
+      <div className="admin-message" role="status">
+        {message && <p className={message.failed ? "notice" : "notice good"}>{t(message.key)}</p>}
+      </div>
+      <TermPanel term={term} language={language} t={t} run={run} />
+      {term && <StudentPanel term={term} t={t} run={run} />}
+      {term && <FamilyPanel families={families} t={t} run={run} />}
+    </main>
+  );
+}
+
+function TermPanel({ term, language, t, run }: { term: Term | null; language: Language; t: Translate; run: Run }) {
+  const [name, setName] = useState(term?.name ?? "");
+  const [start, setStart] = useState(term?.starts_on ?? "");
+  const [end, setEnd] = useState(term?.ends_on ?? "");
+
+  function save(event: FormEvent) {
+    event.preventDefault();
+    void run(() => adminApi.setTerm({ name, starts_on: start, ends_on: end }));
+  }
+
+  return (
+    <section>
+      <h2>{t("adminTerm")}</h2>
+      <p>
+        {term
+          ? t("adminTermDates", {
+            name: term.name, start: formatDate(language, term.starts_on, true), end: formatDate(language, term.ends_on, true),
+          })
+          : t("adminNoTerm")}
+      </p>
+      <details open={!term}>
+        <summary>{t("adminManage")}</summary>
+        <form className="fields" onSubmit={save}>
+          <label>{t("adminTermName")}
+            <input required maxLength={50} value={name} onChange={(event) => setName(event.target.value)} />
+          </label>
+          <label>{t("adminStart")}
+            <input required type="date" value={start} onChange={(event) => setStart(event.target.value)} />
+          </label>
+          <label>{t("adminEnd")}
+            <input required type="date" value={end} onChange={(event) => setEnd(event.target.value)} />
+          </label>
+          <button className="primary">{t("adminSaveTerm")}</button>
+          <small>{t("adminNewTermHint")}</small>
+        </form>
+      </details>
+    </section>
+  );
+}
+
+function StudentPanel({ term, t, run }: { term: Term; t: Translate; run: Run }) {
+  const [file, setFile] = useState<File | null>(null);
+  const [checked, setChecked] = useState<CheckedList | null>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const total = term.sections.reduce((sum, item) => sum + item.students, 0);
+
+  function choose(next: File | null) {
+    setFile(next);
+    setChecked(null);
+    if (!next && input.current) input.current.value = "";
+  }
+
+  async function check(event: FormEvent) {
+    event.preventDefault();
+    if (!file) return;
+    setChecked(null);
+    const result = await run(() => adminApi.checkList(file), null);
+    if (result) setChecked(result);
+  }
+
+  async function save() {
+    if (!file || !checked?.changes) return;
+    const { changes } = checked;
+    const saved = await run(() => adminApi.importList(file, changes), "adminImported");
+    if (saved) choose(null);
+    else setChecked(null);
+  }
+
+  const sections = (items: Term["sections"]) => (
+    <ul className="sections">
+      {items.map((item) => (
+        <li key={`${item.grade}-${item.section}`}>
+          {t("adminSection", { grade: item.grade, section: item.section, count: String(item.students) })}
+        </li>
+      ))}
+    </ul>
+  );
+
+  return (
+    <section>
+      <h2>{t("adminStudents")}</h2>
+      <p>{total ? t("adminStudentTotal", { count: String(total) }) : t("adminNoStudents")}</p>
+      {sections(term.sections)}
+      <form className="fields" onSubmit={(event) => void check(event)}>
+        <label>{t("adminFile")}
+          <input ref={input} type="file" accept=".xlsx" onChange={(event) => choose(event.target.files?.[0] ?? null)} />
+        </label>
+        <button className="primary" disabled={!file}>{t("adminCheck")}</button>
+        <small>{t("adminFileHint")}</small>
+      </form>
+      {checked && checked.problems.length > 0 && (
+        <div className="result" role="alert">
+          <p>{t("adminProblems")}</p>
+          <ul>
+            {[...groupProblems(checked.problems)].map(([code, rows]) => (
+              <li key={code}>
+                {t("adminRow", {
+                  text: t(codeKey("row", code, "adminProblems")), count: String(rows.length), rows: rowRanges(rows),
+                })}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {checked?.changes && (
+        <div className="result">
+          <p>{t("adminChanges", Object.fromEntries(
+            Object.entries(checked.changes).map(([key, value]) => [key, String(value)]),
+          ))}</p>
+          {checked.changes.removed_from_families > 0 && (
+            <p className="warning">
+              {t("adminRemovedFamilies", { count: String(checked.changes.removed_from_families) })}
+            </p>
+          )}
+          {checked.shared_names > 0 && <p>{t("adminShared", { count: String(checked.shared_names) })}</p>}
+          {sections(checked.sections)}
+          <div className="buttons">
+            <button className="primary" onClick={() => void save()}>{t("adminImport")}</button>
+            <button onClick={() => choose(null)}>{t("adminCancel")}</button>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function FamilyPanel({ families, t, run }: { families: Family[]; t: Translate; run: Run }) {
+  const [label, setLabel] = useState("");
+  const [seats, setSeats] = useState("1");
+  const [search, setSearch] = useState("");
+  const [link, setLink] = useState<NewLink | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [carried, setCarried] = useState<{ families: number; children: number; families_to_review: number[] } | null>(null);
+  const linkBox = useRef<HTMLDivElement>(null);
+
+  useEffect(() => { if (link) linkBox.current?.scrollIntoView?.({ block: "center" }); }, [link]);
+
+  function show(next: NewLink | undefined) {
+    if (!next) return;
+    setLink(next);
+    setCopied(false);
+  }
+
+  async function create(event: FormEvent) {
+    event.preventDefault();
+    const created = await run(() => adminApi.createFamily(Number(seats), label.trim()), null);
+    if (created) setLabel("");
+    show(created);
+  }
+
+  async function copy() {
+    if (!link) return;
+    try {
+      await navigator.clipboard.writeText(link.link);
+      setCopied(true);
+    } catch {
+      linkBox.current?.querySelector("input")?.select(); // Copying is blocked, so leave it selected.
+    }
+  }
+
+  const words = search.trim().toLowerCase();
+  const shown = families
+    .filter((family) => !words || String(family.family_id) === words
+      || [family.label ?? "", ...family.children.map((child) => child.name)].some((text) => text.toLowerCase().includes(words)))
+    .sort((a, b) => Number(b.locked) - Number(a.locked) || b.family_id - a.family_id);
+
+  return (
+    <section>
+      <h2>{t("adminFamilies")}</h2>
+      <form className="fields" onSubmit={(event) => void create(event)}>
+        <label>{t("adminLabel")}
+          <input maxLength={100} value={label} onChange={(event) => setLabel(event.target.value)} />
+        </label>
+        <label>{t("adminSeats")}
+          <input required type="number" min={1} max={20} value={seats} onChange={(event) => setSeats(event.target.value)} />
+        </label>
+        <button className="primary">{t("adminCreate")}</button>
+      </form>
+      {link && (
+        <div className="result" ref={linkBox}>
+          <p>{t("adminLinkOnce", { id: String(link.family_id) })}</p>
+          <div className="buttons">
+            <input readOnly dir="ltr" value={link.link} aria-label={t("adminLinkOnce", { id: String(link.family_id) })}
+              onFocus={(event) => event.target.select()} />
+            <button className="primary" onClick={() => void copy()}>{t(copied ? "adminCopied" : "adminCopy")}</button>
+          </div>
+        </div>
+      )}
+      {families.some((family) => !family.in_current_term) && (
+        <div className="result">
+          <p>{t("adminCarryHint")}</p>
+          <button onClick={() => void run(adminApi.carryOver).then((result) => result && setCarried(result))}>
+            {t("adminCarry")}
+          </button>
+        </div>
+      )}
+      {carried && (
+        <p>
+          {t("adminCarried", { families: String(carried.families), children: String(carried.children) })}{" "}
+          {carried.families_to_review.length > 0 && t("adminReview", { ids: carried.families_to_review.join(", ") })}
+        </p>
+      )}
+      {families.length > 0 && (
+        <input className="search" type="search" value={search} aria-label={t("adminSearch")}
+          placeholder={t("adminSearch")} onChange={(event) => setSearch(event.target.value)} />
+      )}
+      {shown.length === 0 && <p>{t("adminNoFamilies")}</p>}
+      {shown.map((family) => <FamilyCard key={family.family_id} family={family} t={t} run={run} onLink={show} />)}
+    </section>
+  );
+}
+
+function FamilyCard({ family, t, run, onLink }: {
+  family: Family; t: Translate; run: Run; onLink: (link: NewLink | undefined) => void;
+}) {
+  const [seats, setSeats] = useState(String(family.seats));
+  const [name, setName] = useState("");
+  const [found, setFound] = useState<FoundStudent[] | null>(null);
+  const id = family.family_id;
+
+  async function find(event: FormEvent) {
+    event.preventDefault();
+    setFound(null);
+    const result = await run(() => adminApi.findStudents(name), null);
+    if (result) setFound(result);
+  }
+
+  async function add(student: number) {
+    if ((await run(() => adminApi.addChild(id, student))) === undefined) return;
+    setFound(null);
+    setName("");
+  }
+
+  return (
+    <article className="family">
+      <h3>
+        {t("adminFamily", { id: String(id) })} {family.label && <span dir="auto">· {family.label}</span>}
+        {family.locked && <span className="tag bad">{t("adminLocked")}</span>}
+        {!family.in_current_term && <span className="tag">{t("adminEarlier")}</span>}
+      </h3>
+      <p>{t("adminCounts", {
+        children: String(family.children.length), seats: String(family.seats),
+        members: String(family.members.length), limit: String(family.account_limit),
+      })}</p>
+      {family.locked && (
+        <button className="primary" onClick={() => void run(() => adminApi.unlock(id))}>{t("adminUnlock")}</button>
+      )}
+      <details>
+        <summary>{t("adminManage")}</summary>
+        <h4>{t("adminChildren")}</h4>
+        {family.children.length === 0 && <p>{t("adminNone")}</p>}
+        <ul className="rows">
+          {family.children.map((child) => (
+            <li key={child.student_id}>
+              <span dir="auto">{t("adminChild", { name: child.name, grade: child.grade, section: child.section })}</span>
+              <button aria-label={`${t("adminRemove")}: ${child.name}`} onClick={() => {
+                if (window.confirm(t("adminConfirmChild"))) void run(() => adminApi.removeChild(id, child.student_id));
+              }}>{t("adminRemove")}</button>
+            </li>
+          ))}
+        </ul>
+        <h4>{t("adminMembers")}</h4>
+        {family.members.length === 0 && <p>{t("adminNone")}</p>}
+        <ul className="rows">
+          {family.members.map((member) => (
+            <li key={member.user_id}>
+              <span dir="ltr">{member.email}</span>
+              <button aria-label={`${t("adminRemove")}: ${member.email}`} onClick={() => {
+                if (window.confirm(t("adminConfirmMember"))) void run(() => adminApi.removeMember(id, member.user_id));
+              }}>{t("adminRemove")}</button>
+            </li>
+          ))}
+        </ul>
+        <form className="fields" onSubmit={(event) => {
+          event.preventDefault();
+          void run(() => adminApi.setSeats(id, Number(seats)));
+        }}>
+          <label>{t("adminSeats")}
+            <input required type="number" min={1} max={20} value={seats} onChange={(event) => setSeats(event.target.value)} />
+          </label>
+          <button>{t("adminSaveSeats")}</button>
+        </form>
+        <form className="fields" onSubmit={(event) => void find(event)}>
+          <label>{t("adminAddChild")}
+            <input required maxLength={200} value={name} onChange={(event) => setName(event.target.value)} />
+          </label>
+          <button>{t("adminFind")}</button>
+        </form>
+        {found?.length === 0 && <p>{t("adminNotFound")}</p>}
+        <div className="buttons">
+          {found?.map((student) => (
+            <button key={student.student_id} onClick={() => void add(student.student_id)}>
+              {t("adminLinkStudent", { grade: student.grade, section: student.section })}
+            </button>
+          ))}
+        </div>
+        <button onClick={() => {
+          if (window.confirm(t("adminConfirmReplace"))) void run(() => adminApi.replaceLink(id), null).then(onLink);
+        }}>{t("adminReplace")}</button>
+      </details>
+    </article>
+  );
+}

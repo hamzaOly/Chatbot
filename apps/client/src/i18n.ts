@@ -31,10 +31,17 @@ export function translate(language: Language, key: TextKey, values: Record<strin
   return texts[language][key].replace(/\{(\w+)\}/g, (match, name: string) => values[name] ?? match);
 }
 
+/** Text for a code from the server, or the fallback when the code is new. */
+export function codeKey(prefix: "error" | "row", code: string | undefined, fallback: TextKey): TextKey {
+  const key = `${prefix}_${code}`;
+  return key in en ? (key as TextKey) : fallback;
+}
+
 /** Format a calendar date such as 2026-12-27 without shifting it to another time zone. */
-export function formatDate(language: Language, day: string) {
+export function formatDate(language: Language, day: string, withYear = false) {
   const locale = language === "ar" ? "ar-JO-u-nu-latn" : "en-GB";
   return new Intl.DateTimeFormat(locale, {
-    weekday: "long", day: "numeric", month: "long", timeZone: "UTC",
+    day: "numeric", month: "long", timeZone: "UTC",
+    ...(withYear ? { year: "numeric" } : { weekday: "long" }),
   }).format(new Date(`${day}T00:00:00Z`));
 }

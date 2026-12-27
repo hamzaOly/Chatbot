@@ -1,14 +1,15 @@
-"""Set the current term and import its student list from Excel. Runs on the server machine only."""
+"""Set the current term and import its student list from Excel."""
 
 import argparse
 from collections import Counter, defaultdict
 from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass, field
 from datetime import date
+from io import BytesIO
 from pathlib import Path
 from sys import stdout
 from typing import Any, TextIO
-from zipfile import BadZipFile
+from zipfile import BadZipFile, ZipFile
 
 from openpyxl import load_workbook
 from openpyxl.utils.exceptions import InvalidFileException
@@ -23,13 +24,49 @@ from .names import MINIMUM_NAME_PARTS, NameIndex, is_plausible_name, load_name_i
 
 GRADES = frozenset({"KG1", "KG2", *(str(number) for number in range(1, 13))})
 MAX_FILE_BYTES = 5 * 1024 * 1024
+MAX_UNPACKED_BYTES = 60 * 1024 * 1024
 MAX_ROWS = 5000
 MAX_NAME_LENGTH = 200
 MAX_SECTION_LENGTH = 20
 
 
 class StudentListError(Exception):
-    """The list cannot be used. The message never contains a student's name."""
+    """The list cannot be used. The message never contains a student's name.
+
+    The code lets the dashboard show its own text.
+    """
+
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(message)
+        self.code = code
+
+
+PROBLEM_TEXT = {
+    "extra_columns": "only three columns are allowed",
+    "name_empty": "the name is empty",
+    "name_invalid": "the name has numbers or symbols, or is too long",
+    "name_short": f"the name has fewer than {MINIMUM_NAME_PARTS} parts",
+    "grade_invalid": "the grade must be KG1, KG2, or a number from 1 to 12",
+    "section_invalid": "the section is empty or too long",
+    "class_invalid": "the class must be a grade and a section, for example KG2 B or 5 B",
+    "two_sections": "the student has more than one section",
+    "duplicate": "the same name and section are in an earlier row",
+}
+
+
+@dataclass(frozen=True)
+class RowProblem:
+    """What is wrong in one Excel row, without its content."""
+
+    row: int
+    codes: list[str]
+    same_as_row: int | None = None
+
+    def __str__(self) -> str:
+        texts = [PROBLEM_TEXT[code] for code in self.codes]
+        if self.same_as_row is not None:
+            texts[-1] += f", row {self.same_as_row}"
+        return f"Row {self.row}: {'; '.join(texts)}."
 
 
 @dataclass(frozen=True)
@@ -46,8 +83,23 @@ class ListedStudent:
 @dataclass(frozen=True)
 class CheckedList:
     students: list[ListedStudent]
-    problems: list[str]
+    problems: list[RowProblem]
     shared_names: int
+
+
+@dataclass(frozen=True)
+class SectionCount:
+    grade: str
+    section: str
+    students: int
+
+
+@dataclass(frozen=True)
+class TermInfo:
+    name: str
+    starts_on: date
+    ends_on: date
+    sections: list[SectionCount]
 
 
 @dataclass(frozen=True)
@@ -72,14 +124,41 @@ def parse_grade(value: Any) -> str | None:
     return text if text in GRADES else None
 
 
-def read_rows(path: Path) -> list[tuple[int, list[Any]]]:
-    """Return the non-empty rows of the only filled sheet, with their Excel row numbers."""
+def parse_class(value: Any) -> tuple[str, str] | str:
+    """Split a cell such as "KG2 B" into grade and section, or return the problem code."""
+    text = _text(value)
+    if "/" in text:
+        parts = [parse_class(part) for part in text.split("/")]
+        return "two_sections" if all(isinstance(part, tuple) for part in parts) else "class_invalid"
+    words = text.split()
+    for grade_words, section_words in ((words[:1], words[1:]), (words[:2], words[2:]), (words[-1:], words[:-1])):
+        grade, section = parse_grade("".join(grade_words)), " ".join(section_words)
+        if grade and normalize(section) and max(len(section), len(normalize(section))) <= MAX_SECTION_LENGTH:
+            return grade, section
+    return "class_invalid"
+
+
+def read_file(path: Path) -> bytes:
     try:
-        if path.stat().st_size > MAX_FILE_BYTES:
-            raise StudentListError("The file is larger than 5 MB.")
-        workbook = load_workbook(path, read_only=True, data_only=True)
+        with path.open("rb") as file:
+            return file.read(MAX_FILE_BYTES + 1)
+    except OSError:
+        raise StudentListError("file_unreadable", "The file could not be opened.") from None
+
+
+def read_rows(content: bytes) -> list[tuple[int, list[Any]]]:
+    """Return the non-empty rows of the only filled sheet, with their Excel row numbers."""
+    if len(content) > MAX_FILE_BYTES:
+        raise StudentListError("file_too_large", "The file is larger than 5 MB.")
+    try:
+        with ZipFile(BytesIO(content)) as archive:
+            if sum(item.file_size for item in archive.infolist()) > MAX_UNPACKED_BYTES:
+                raise StudentListError("file_too_large", "The file is too large when unpacked.")
+        workbook = load_workbook(BytesIO(content), read_only=True, data_only=True)
     except (OSError, BadZipFile, InvalidFileException, KeyError, ValueError):
-        raise StudentListError("The file could not be opened as an Excel .xlsx workbook.") from None
+        raise StudentListError(
+            "file_unreadable", "The file could not be opened as an Excel .xlsx workbook."
+        ) from None
     filled = []
     try:
         for sheet in workbook.worksheets:
@@ -89,56 +168,85 @@ def read_rows(path: Path) -> list[tuple[int, list[Any]]]:
                 if any(_text(value) for value in row):
                     rows.append((number, list(row)))
                 if len(rows) > MAX_ROWS + 1:
-                    raise StudentListError(f"The list has more than {MAX_ROWS} students.")
+                    raise StudentListError("too_many_rows", f"The list has more than {MAX_ROWS} students.")
             if rows:
                 filled.append(rows)
     finally:
         workbook.close()
     if len(filled) != 1:
-        raise StudentListError("The workbook must have exactly one sheet with data.")
+        raise StudentListError("one_sheet", "The workbook must have exactly one sheet with data.")
     return filled[0]
 
 
 def check_rows(rows: list[tuple[int, list[Any]]]) -> CheckedList:
-    """Check every row: full name, grade, then section, under one heading row."""
-    heading = [*rows[0][1], None, None][:3]
-    if not all(_text(value) for value in heading) or parse_grade(heading[1]):
-        raise StudentListError("The first row must be headings for full name, grade, and section.")
-    if len(rows) == 1:
-        raise StudentListError("The list has no students.")
+    """Check every row under one heading row.
 
-    problems: list[str] = []
+    The columns are full name, grade, and section, or full name and one class column that
+    holds the grade and the section together.
+    """
+    two_columns = not any(_text(value) for _, row in rows for value in row[2:])
+    heading = [*rows[0][1], None, None][:2 if two_columns else 3]
+    is_data = isinstance(parse_class(heading[1]), tuple) or parse_grade(heading[1])
+    if not all(_text(value) for value in heading) or is_data:
+        raise StudentListError(
+            "headings_missing", "The first row must be headings for full name, grade, and section."
+        )
+    if len(rows) == 1:
+        raise StudentListError("no_students", "The list has no students.")
+
+    problems: list[RowProblem] = []
     students: list[ListedStudent] = []
     first_row: dict[tuple[str, tuple[str, str]], int] = {}
     if any(_text(value) for value in rows[0][1][3:]):
-        problems.append(f"Row {rows[0][0]}: only three columns are allowed. Remove the others.")
+        problems.append(RowProblem(rows[0][0], ["extra_columns"]))
     for number, row in rows[1:]:
-        name, section = _text(row[0]), _text(row[2] if len(row) > 2 else None)
-        grade = parse_grade(row[1] if len(row) > 1 else None)
-        found = []
+        name, second = _text(row[0]), row[1] if len(row) > 1 else None
+        class_problem = None
+        if two_columns:
+            parsed = parse_class(second)
+            grade, section = parsed if isinstance(parsed, tuple) else (None, "")
+            class_problem = parsed if isinstance(parsed, str) else None
+        else:
+            grade, section = parse_grade(second), _text(row[2] if len(row) > 2 else None)
+        found, same_as_row = [], None
         if any(_text(value) for value in row[3:]):
-            found.append("only three columns are allowed")
+            found.append("extra_columns")
         if not name:
-            found.append("the name is empty")
+            found.append("name_empty")
         elif len(name) > MAX_NAME_LENGTH or not is_plausible_name(name):
-            found.append("the name has numbers or symbols, or is too long")
+            found.append("name_invalid")
         elif len(name_parts(name)) < MINIMUM_NAME_PARTS:
-            found.append(f"the name has fewer than {MINIMUM_NAME_PARTS} parts")
-        if grade is None:
-            found.append("the grade must be KG1, KG2, or a number from 1 to 12")
-        if not normalize(section) or len(section) > MAX_SECTION_LENGTH or len(normalize(section)) > MAX_SECTION_LENGTH:
-            found.append("the section is empty or too long")
+            found.append("name_short")
+        if class_problem:
+            found.append(class_problem)
+        elif grade is None:
+            found.append("grade_invalid")
+        if not class_problem and (
+            not normalize(section) or max(len(section), len(normalize(section))) > MAX_SECTION_LENGTH
+        ):
+            found.append("section_invalid")
         if not found:
             student = ListedStudent(grade, section, name)
             earlier = first_row.setdefault((normalize(name), student.section_key), number)
             if earlier == number:
                 students.append(student)
             else:
-                found.append(f"the same name and section are in row {earlier}")
+                found.append("duplicate")
+                same_as_row = earlier
         if found:
-            problems.append(f"Row {number}: {'; '.join(found)}.")
+            problems.append(RowProblem(number, found, same_as_row))
     names = Counter(normalize(student.name) for student in students)
     return CheckedList(students, problems, sum(count > 1 for count in names.values()))
+
+
+def _section_order(key: tuple[str, str]) -> tuple:
+    return not key[0].startswith("KG"), len(key[0]), key
+
+
+def count_sections(students: list[ListedStudent]) -> list[SectionCount]:
+    counts = Counter(student.section_key for student in students)
+    names = {student.section_key: student.section for student in students}
+    return [SectionCount(key[0], names[key], counts[key]) for key in sorted(counts, key=_section_order)]
 
 
 @dataclass
@@ -147,13 +255,13 @@ class StudentLists:
     names: NameIndex
     sessions: sessionmaker[Session]
 
-    def set_term(self, name: str, starts_on: date, ends_on: date) -> None:
+    def set_term(self, name: str, starts_on: date, ends_on: date, actor_id: int | None = None) -> None:
         """Create the term, or update its dates, and make it the current one."""
         name = " ".join(name.split())
         if not name or len(name) > 50:
-            raise StudentListError("The term name must have 1 to 50 characters.")
+            raise StudentListError("term_name", "The term name must have 1 to 50 characters.")
         if ends_on <= starts_on:
-            raise StudentListError("The term must end after it starts.")
+            raise StudentListError("term_dates", "The term must end after it starts.")
         with self.sessions.begin() as session:
             session.execute(update(Term).where(Term.is_current).values(is_current=False))
             term = session.scalar(select(Term).where(Term.name == name))
@@ -162,19 +270,29 @@ class StudentLists:
                 session.add(term)
             term.starts_on, term.ends_on, term.is_current = starts_on, ends_on, True
             session.flush()
-            session.add(AuditEvent(action="set_term", details={
+            session.add(AuditEvent(actor_user_id=actor_id, action="set_term", details={
                 "term_id": term.id, "starts_on": starts_on.isoformat(), "ends_on": ends_on.isoformat(),
             }))
 
-    def current_term(self) -> str:
+    def current_term(self) -> TermInfo | None:
         with self.sessions() as session:
-            return self._term(session).name
+            term = session.scalar(select(Term).where(Term.is_current))
+            if term is None:
+                return None
+            rows = session.execute(
+                select(Section, func.count()).join(Student, Student.section_id == Section.id)
+                .where(Student.term_id == term.id).group_by(Section.id)
+            ).all()
+            rows.sort(key=lambda row: _section_order((row[0].grade, row[0].name_key)))
+            return TermInfo(term.name, term.starts_on, term.ends_on, [
+                SectionCount(section.grade, section.name, count) for section, count in rows
+            ])
 
     def _term(self, session: Session, *, lock: bool = False) -> Term:
         query = select(Term).where(Term.is_current)
         term = session.scalar(query.with_for_update() if lock else query)
         if term is None:
-            raise StudentListError("Set the current term first with the term command.")
+            raise StudentListError("no_term", "Set the current term first with the term command.")
         return term
 
     def preview(self, students: list[ListedStudent]) -> Changes:
@@ -184,13 +302,17 @@ class StudentLists:
             session.rollback()
         return changes
 
-    def replace(self, students: list[ListedStudent], expected: Changes) -> None:
+    def replace(
+        self, students: list[ListedStudent], expected: Changes, actor_id: int | None = None,
+    ) -> None:
         """Make the current term's list match the file. Stop if the result is not the expected one."""
         with self.sessions.begin() as session:
             changes = self._apply(session, students)
             if changes != expected:
-                raise StudentListError("The stored list changed in the meantime. Run the import again.")
-            session.add(AuditEvent(action="import_students", details=asdict(changes)))
+                raise StudentListError("list_changed", "The stored list changed in the meantime. Run the import again.")
+            session.add(AuditEvent(
+                actor_user_id=actor_id, action="import_students", details=asdict(changes),
+            ))
 
     def _apply(self, session: Session, students: list[ListedStudent]) -> Changes:
         term = self._term(session, lock=True)
@@ -245,13 +367,6 @@ class StudentLists:
         return Changes(added, moved, unchanged, len(removed), in_families)
 
 
-def section_lines(students: list[ListedStudent]) -> list[str]:
-    counts = Counter(student.section_key for student in students)
-    names = {student.section_key: student.section for student in students}
-    order = sorted(counts, key=lambda key: (not key[0].startswith("KG"), len(key[0]), key))
-    return [f"  Grade {key[0]}, section {names[key]}: {counts[key]}" for key in order]
-
-
 def local_student_lists() -> StudentLists:
     return StudentLists(load_cipher(), load_name_index(), make_session_factory(make_engine()))
 
@@ -281,20 +396,21 @@ def main(
             say(f"The current term runs from {args.starts_on} to {args.ends_on}.")
             return 0
 
-        checked = check_rows(read_rows(args.file.expanduser()))
+        checked = check_rows(read_rows(read_file(args.file.expanduser())))
         if checked.problems:
             say(f"{len(checked.problems)} rows need correction in Excel. Nothing was saved.")
             for problem in checked.problems:
                 say(f"  {problem}")
             return 1
-        say(f"{len(checked.students)} students in {len({item.section_key for item in checked.students})} sections.")
-        for line in section_lines(checked.students):
-            say(line)
+        sections = count_sections(checked.students)
+        say(f"{len(checked.students)} students in {len(sections)} sections.")
+        for item in sections:
+            say(f"  Grade {item.grade}, section {item.section}: {item.students}")
         if checked.shared_names:
             say(f"{checked.shared_names} full names are shared by several students. "
                 "The administrator links those students.")
         changes = lists.preview(checked.students)
-        say(f"Term: {lists.current_term()}. Added {changes.added}, moved {changes.moved}, "
+        say(f"Term: {lists.current_term().name}. Added {changes.added}, moved {changes.moved}, "
             f"unchanged {changes.unchanged}, removed {changes.removed}.")
         if changes.removed_from_families:
             say(f"{changes.removed_from_families} removed students are linked to families, which lose access to them.")

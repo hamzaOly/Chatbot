@@ -22,8 +22,9 @@ This folder holds the FastAPI backend and the phase one feasibility tools. Every
 | [app/sync_measure.py](app/sync_measure.py) | Measures one read-only pass over every active course of the linked accounts and stores counts only in `sync_run`. |
 | [app/auth.py](app/auth.py) | Verifies Google sign-in, issues and checks the assistant's sessions, and serves the sign-in and session administration routes. |
 | [app/names.py](app/names.py) | Unifies spelling variants of student names and turns a name into a keyed hash. |
-| [app/student_list.py](app/student_list.py) | Local command that sets the current term and imports its student list from Excel. |
-| [app/families.py](app/families.py) | Family invitation links: a local administration command, the joining rules, and their routes. |
+| [app/student_list.py](app/student_list.py) | Sets the current term and imports its student list from Excel, for the dashboard and a local command. |
+| [app/families.py](app/families.py) | Family invitation links: the joining rules, their routes, and administration for the dashboard and a local command. |
+| [app/admin.py](app/admin.py) | Administrator routes for the term, the student list, and families. |
 | [app/users.py](app/users.py) | Local command that lists signed-in users with masked emails and makes one the administrator. |
 | [app/signin_demo.html](app/signin_demo.html) | Opt-in local page for checking Google sign-in and session extensions. |
 | [tests/](tests/) | Synthetic tests for every module above. [tests/fixtures/demo-notice.pdf](tests/fixtures/demo-notice.pdf) is a one-page synthetic PDF. |
@@ -76,6 +77,8 @@ Sign-in is on when `SIGNIN_CLIENT_ID` holds the Web client ID of the sign-in pro
 | `POST /admin/users/{id}/revoke-sessions` | Administrator | Ends all of a user's sessions. |
 | `POST /admin/users/{id}/disable` | Administrator | Disables the user and ends their sessions. |
 
+The dashboard routes are `/admin/term`, `/admin/students/check`, `/admin/students/import`, `/admin/students/find`, and those under `/admin/families`. All need the administrator. An Excel file is sent as the raw request body and is never stored. A refusal has status 409 and a short code instead of a message.
+
 Parent sessions last 120 days and administrator and staff sessions 12 hours. A web request that changes state with the session cookie must come from an origin in `SIGNIN_ORIGINS`, which defaults to `http://localhost:8000`.
 
 Check sign-in locally with the opt-in page. Open it at `http://localhost:8000/signin-demo`, not `127.0.0.1`, because Google accepts only the origins listed in the client.
@@ -97,7 +100,9 @@ DATABASE_URL="postgresql+psycopg:///al_safwa_dev" "$venv_dir/bin/python" -m app.
 
 ## Import the Term Student List
 
-Use invented names until the owner approves real student data. The Excel file is an `.xlsx` workbook with one filled sheet, one heading row, and exactly three columns in this order:
+The administrator can do this in the [dashboard](../client/README.md) or with the commands below.
+
+Use invented names until the owner approves real student data. The Excel file is an `.xlsx` workbook with one filled sheet, one heading row, and three columns in this order. The grade and section may instead share the second column, such as `KG2 B` or `5 B`:
 
 | Column | Content |
 |---|---|
@@ -123,6 +128,8 @@ export DATABASE_URL="postgresql+psycopg:///al_safwa_dev"
 One problem row stops the whole import, and rows are reported by number without names. `import` shows the changes and saves them only after `yes`. The file replaces the current term's list: a student missing from it is deleted and leaves the family. A student whose name is unique keeps the family link after moving to another section. When several students share a name, a changed section counts as a new student, so a family never passes to the wrong child.
 
 ## Manage Family Links
+
+The [dashboard](../client/README.md) does the same work as these commands, and can also remove a child confirmed by mistake.
 
 Set the term and import its list first. Run from `apps/api` with `DATABASE_URL` set. `create` and `replace-link` print a link once, because only its hash is stored. Links start with `PUBLIC_URL`, which defaults to `http://localhost:8000`.
 

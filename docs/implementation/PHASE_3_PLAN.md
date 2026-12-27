@@ -2,7 +2,7 @@
 
 [Delivery plan](DELIVERY_PLAN.md) · [Sign-in and invitations](../workflows/ACCESS_AND_INVITATIONS.md) · [Privacy and access control](../security/PRIVACY_AND_ACCESS_CONTROL.md) · [Phase 2 plan](PHASE_2_PLAN.md)
 
-**Status:** The owner approved the rules on 2026-12-27. Milestones 3.1 to 3.3 are implemented and tested with invented names. The rest is planned. Each milestone, installation, migration, and use of real student data needs its own approval. The Android part of milestone 2.6 is postponed and does not block this phase.
+**Status:** The owner approved the rules on 2026-12-27. Milestones 3.1 to 3.4 are implemented and tested with invented names. The rest is planned. Each milestone, installation, migration, and use of real student data needs its own approval. The Android part of milestone 2.6 is postponed and does not block this phase.
 
 ## Goal
 
@@ -76,6 +76,8 @@ Start with 3.1 to 3.3, using local commands for administration. They prove the a
 **Result of 3.2:** on 2026-12-27 the family links were implemented in `app/families.py` and the invitation screen in `apps/client/`. No installation or migration was needed. 12 new API tests and 9 new client tests pass, 144 and 27 in total (V-27). The owner has not opened a link with a real account yet.
 
 **Result of 3.3:** on 2026-12-27 `GET /children`, homework, and lessons moved to the family records, which are read on every request. The synthetic children were removed from the web chat, and posts stay synthetic until phase 4. The chat shows first names, understands full names, and asks for the topic when a message has only a name. 147 API tests and 29 client tests pass (V-28).
+
+**Result of 3.4:** on 2026-12-27 the Arabic dashboard was implemented in `app/admin.py` and `apps/client/src/Admin.tsx`. It sets the term, checks and imports the Excel list, and manages families, locked links, and accounts. It can also remove a child confirmed by mistake. 154 API tests and 37 client tests pass (V-29). The owner opened the dashboard with a real account and checked two files. Both were refused because of their columns, so the import now also accepts the grade and section in one column. No installation or migration was needed.
 
 ## Tests
 

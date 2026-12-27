@@ -65,6 +65,11 @@ class ClientDemoTests(MigratedDatabaseCase):
         self.assertIn("fake build", self.client.get("/").text)
         self.assertEqual(self.client.get("/client-config").json(), {"google_client_id": "fake-client-id"})
 
+    def test_the_numeric_local_address_redirects_to_the_one_google_accepts(self):
+        reply = self.client.get("http://127.0.0.1:8000/", follow_redirects=False)
+        self.assertEqual((reply.status_code, reply.headers["location"]), (307, "http://localhost:8000/"))
+        self.assertEqual(self.client.get("http://127.0.0.1:8000/client-config").status_code, 200)
+
     def test_lessons_need_sign_in_and_link_to_their_source(self):
         self.assertEqual(self.client.get("/children/1/lessons").status_code, 401)
         ids = self.join()

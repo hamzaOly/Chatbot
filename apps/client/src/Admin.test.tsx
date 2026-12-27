@@ -1,0 +1,180 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import type { Family } from "./adminApi";
+import { rowRanges } from "./Admin";
+import { App } from "./App";
+import { translate } from "./i18n";
+import ar from "./locales/ar.json";
+
+const TERM = { name: "Fake term", starts_on: "2027-01-31", ends_on: "2027-06-15",
+  sections: [{ grade: "5", section: "B", students: 3 }] };
+const FAMILY: Family = {
+  family_id: 7, label: "Fake family", seats: 2, account_limit: 4, locked: false, in_current_term: true,
+  children: [{ student_id: 11, name: "Maya Sami Omar Fakename", grade: "5", section: "B" }],
+  members: [{ user_id: 3, email: "p***@example.test" }],
+};
+const CHANGES = { added: 2, moved: 1, unchanged: 3, removed: 1, removed_from_families: 1 };
+let role: string;
+let replies: Record<string, unknown>;
+let calls: { key: string; body: unknown }[];
+
+beforeEach(() => {
+  localStorage.clear();
+  sessionStorage.clear();
+  role = "admin";
+  calls = [];
+  replies = { "GET /admin/term": TERM, "GET /admin/families": [FAMILY] };
+  window.google = { accounts: { id: { initialize: vi.fn(), renderButton: vi.fn() } } };
+  vi.stubGlobal("confirm", vi.fn(() => true));
+  vi.stubGlobal("fetch", async (path: string, init: RequestInit = {}) => {
+    const key = `${init.method ?? "GET"} ${path}`;
+    calls.push({ key, body: init.body });
+    if (path === "/me") return new Response(JSON.stringify({ user_id: 1, role, name: null }));
+    if (path === "/children") return new Response("[]");
+    const reply = key in replies ? replies[key] : { done: true };
+    if (reply instanceof Response) return reply;
+    return new Response(JSON.stringify(reply));
+  });
+});
+
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+const called = (key: string) => calls.find((call) => call.key === key);
+const refused = (code: string) => new Response(JSON.stringify({ detail: { code } }), { status: 409 });
+const button = (name: string) => screen.getByRole("button", { name });
+
+async function chooseFile() {
+  const file = new File(["fake"], "list.xlsx");
+  fireEvent.change(await screen.findByLabelText(ar.adminFile), { target: { files: [file] } });
+  fireEvent.click(button(ar.adminCheck));
+  return file;
+}
+
+test("only an administrator sees the dashboard, and can switch to the chat", async () => {
+  role = "parent";
+  const first = render(<App />);
+  await screen.findByText(ar.noChildren);
+  expect(screen.queryByRole("button", { name: ar.openAdmin })).toBeNull();
+  expect(calls.some((call) => call.key.includes("/admin"))).toBe(false);
+  first.unmount();
+
+  role = "admin";
+  render(<App />);
+  await screen.findByRole("heading", { name: ar.adminFamilies });
+  fireEvent.click(button(ar.openChat));
+  await screen.findByText(ar.noChildren);
+  fireEvent.click(button(ar.openAdmin));
+  await screen.findByRole("heading", { name: ar.adminFamilies });
+});
+
+test("the list is saved only after the changes are shown and confirmed", async () => {
+  replies["POST /admin/students/check"] = { problems: [], sections: TERM.sections, shared_names: 1, changes: CHANGES };
+  render(<App />);
+  const file = await chooseFile();
+  await screen.findByText(translate("ar", "adminRemovedFamilies", { count: "1" }));
+  screen.getByText(translate("ar", "adminChanges", { added: "2", moved: "1", unchanged: "3", removed: "1" }));
+  expect(calls.some((call) => call.key.includes("/import"))).toBe(false);
+
+  fireEvent.click(button(ar.adminImport));
+  await screen.findByText(ar.adminImported);
+  const saved = calls.find((call) => call.key.includes("/import"))!;
+  expect(saved.key).toBe(
+    "POST /admin/students/import?added=2&moved=1&unchanged=3&removed=1&removed_from_families=1");
+  expect(saved.body).toBe(file);
+  expect(screen.queryByRole("button", { name: ar.adminImport })).toBeNull();
+});
+
+test("problem rows are listed in Arabic and cannot be saved", async () => {
+  replies["POST /admin/students/check"] = {
+    problems: [{ row: 3, codes: ["name_short", "grade_invalid"], same_as_row: null },
+      { row: 4, codes: ["name_short"], same_as_row: null },
+      { row: 9, codes: ["duplicate"], same_as_row: 4 }],
+    sections: [], shared_names: 0, changes: null,
+  };
+  render(<App />);
+  await chooseFile();
+  const line = (text: string, count: string, rows: string) => translate("ar", "adminRow", { text, count, rows });
+  await screen.findByText(line(ar.row_name_short, "2", "\u20663-4\u2069"));
+  screen.getByText(line(ar.row_grade_invalid, "1", "3"));
+  screen.getByText(line(ar.row_duplicate, "1", "9"));
+  expect(rowRanges([2, 3, 4, 8, 10, 11])).toBe("\u20662-4\u2069, 8, \u206610-11\u2069");
+  expect(screen.queryByRole("button", { name: ar.adminImport })).toBeNull();
+});
+
+test("a new family link is shown once with a copy button", async () => {
+  const writeText = vi.fn(async () => {});
+  vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+  replies["POST /admin/families"] = { family_id: 8, link: "http://localhost:8000/#invite=fake" };
+  render(<App />);
+  fireEvent.change(await screen.findByLabelText(ar.adminLabel), { target: { value: "New family" } });
+  fireEvent.click(button(ar.adminCreate));
+  await screen.findByDisplayValue("http://localhost:8000/#invite=fake");
+  expect(JSON.parse(called("POST /admin/families")!.body as string)).toEqual({ seats: 1, label: "New family" });
+  fireEvent.click(button(ar.adminCopy));
+  await screen.findByRole("button", { name: ar.adminCopied });
+  expect(writeText).toHaveBeenCalledWith("http://localhost:8000/#invite=fake");
+});
+
+test("removals and a new link need confirmation, and a locked family can be unlocked", async () => {
+  replies["GET /admin/families"] = [{ ...FAMILY, locked: true }];
+  replies["POST /admin/families/7/link"] = { family_id: 7, link: "http://localhost:8000/#invite=second" };
+  vi.mocked(window.confirm).mockReturnValue(false);
+  render(<App />);
+  const removeChild = await screen.findByRole("button", { name: `${ar.adminRemove}: Maya Sami Omar Fakename`, hidden: true });
+  const removeMember = screen.getByRole("button", { name: `${ar.adminRemove}: p***@example.test`, hidden: true });
+  const replace = screen.getByRole("button", { name: ar.adminReplace, hidden: true });
+  for (const item of [removeChild, removeMember, replace]) fireEvent.click(item);
+  expect(calls.some((call) => call.key.startsWith("POST"))).toBe(false);
+
+  vi.mocked(window.confirm).mockReturnValue(true);
+  for (const [item, key] of [
+    [removeChild, "POST /admin/families/7/children/11/remove"],
+    [removeMember, "POST /admin/families/7/members/3/remove"], [replace, "POST /admin/families/7/link"],
+    [button(ar.adminUnlock), "POST /admin/families/7/unlock"],
+  ] as const) {
+    fireEvent.click(item);
+    await waitFor(() => expect(called(key)).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole("main").getAttribute("aria-busy")).toBe("false"));
+  }
+  screen.getByDisplayValue("http://localhost:8000/#invite=second");
+});
+
+test("links a student who shares a name, and explains a refusal", async () => {
+  replies["POST /admin/students/find"] = [{ student_id: 21, grade: "5", section: "A" }, { student_id: 22, grade: "5", section: "B" }];
+  replies["POST /admin/families/7/children"] = refused("student_taken");
+  render(<App />);
+  const input = await screen.findByLabelText(ar.adminAddChild);
+  fireEvent.change(input, { target: { value: "Shared Name Of Two" } });
+  fireEvent.submit(input.closest("form")!);
+  const name = translate("ar", "adminLinkStudent", { grade: "5", section: "B" });
+  fireEvent.click(await screen.findByRole("button", { name, hidden: true }));
+  await screen.findByText(ar.error_student_taken);
+  expect(JSON.parse(called("POST /admin/families/7/children")!.body as string)).toEqual({ student_id: 22 });
+});
+
+test("search finds a family by child, and locked families come first", async () => {
+  replies["GET /admin/families"] = [
+    { ...FAMILY, family_id: 1, locked: true, children: [] }, FAMILY, { ...FAMILY, family_id: 9, label: "Other", children: [] },
+  ];
+  render(<App />);
+  await screen.findByRole("heading", { name: ar.adminFamilies });
+  const headings = () => screen.getAllByRole("article").map((item) => within(item).getByRole("heading", { level: 3 }).textContent);
+  expect(headings()[0]).toContain(translate("ar", "adminFamily", { id: "1" }));
+  fireEvent.change(screen.getByRole("searchbox"), { target: { value: "maya" } });
+  expect(headings()).toHaveLength(1);
+  expect(headings()[0]).toContain(translate("ar", "adminFamily", { id: "7" }));
+});
+
+test("without a term only the term form is shown", async () => {
+  replies["GET /admin/term"] = null;
+  replies["GET /admin/families"] = [];
+  render(<App />);
+  await screen.findByText(ar.adminNoTerm);
+  expect(screen.queryByRole("heading", { name: ar.adminFamilies })).toBeNull();
+  for (const [label, value] of [[ar.adminTermName, "New"], [ar.adminStart, "2027-01-31"], [ar.adminEnd, "2027-01-01"]] as const) {
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  }
+  replies["POST /admin/term"] = refused("term_dates");
+  fireEvent.click(button(ar.adminSaveTerm));
+  await screen.findByText(ar.error_term_dates);
+});

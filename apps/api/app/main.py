@@ -9,6 +9,7 @@ from typing import Annotated
 from fastapi import Depends, FastAPI, HTTPException, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
+from .admin import admin_router
 from .auth import Auth, SignedInUser, auth_from_environment, auth_router
 from .classroom import ClassroomPost, ClassroomReadError, ClassroomReader
 from .families import Families, FamilyGrants, families_for, family_router
@@ -45,6 +46,7 @@ def create_app(
         app.include_router(auth_router(auth))
         if families is not None:
             app.include_router(family_router(families, auth))
+            app.include_router(admin_router(families, auth))
 
     if reader_linking is not None:
         admin = auth.require_admin if auth is not None else None

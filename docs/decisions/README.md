@@ -363,7 +363,9 @@ implemented yet.
 The administrator's Excel file is read with `openpyxl`, because the school already works in
 Excel. Exporting to CSV was rejected: it adds a manual step, and Excel often saves Arabic
 CSV files in an encoding that breaks the names. Columns are read by position, so headings
-can be in any language. A fourth column is refused, which keeps phone numbers and other
+can be in any language. The grade and section may share one column, as they do in the school's own
+file. A student listed in two sections is reported for the administrator to settle, because
+the system gives each student one section. Any other extra column is refused, which keeps phone numbers and other
 personal data out.
 
 Any problem row stops the whole import. Saving only the good rows was rejected, because a
@@ -403,3 +405,18 @@ rejected, because access would then last until the session was refreshed.
 
 The server returns full names, and the client shows first names. Some first names have two
 words, so the client keeps a short list of their first words in `ar.json`.
+
+## Administrator dashboard
+
+The dashboard is part of the same React client and opens for accounts with the administrator
+role. A separate application was rejected, because it would need its own sign-in, build, and
+address. Hiding the page protects nothing by itself: the server checks the role on every
+administrator route.
+
+The browser sends the Excel file twice, once to check it and once to save it, with the
+changes the administrator confirmed. The server keeps no file between the two steps and
+refuses to save if the result would differ. Storing the upload was rejected, because it
+would leave a readable copy of student names on disk.
+
+The server sends short codes for refusals and bad rows, and the client shows the text in
+Arabic or English.

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, ApiError, type Child, type User } from "./api";
+import { Admin } from "./Admin";
 import { Chat } from "./Chat";
 import { Invitation } from "./Invitation";
 import { forgetInvite, readInvite } from "./invite";
@@ -16,8 +17,10 @@ export function App() {
   const [language, setLanguage] = useState(savedLanguage);
   const [view, setView] = useState<View>({ name: "loading" });
   const [invite, setInvite] = useState(readInvite);
+  const [managing, setManaging] = useState(true);
   const [signOutFailed, setSignOutFailed] = useState(false);
   const t = (key: TextKey, values?: Record<string, string>) => translate(language, key, values);
+  const showAdmin = view.name === "signed-in" && view.user.role === "admin" && invite === null;
   const other = language === "ar" ? "en" : "ar";
 
   useEffect(() => {
@@ -72,6 +75,11 @@ export function App() {
         <strong className="brand">{t("appName")}</strong>
         <div className="actions">
           {view.name === "signed-in" && view.user.name && <span className="user" dir="auto">{view.user.name}</span>}
+          {showAdmin && (
+            <button onClick={() => { setManaging(!managing); if (managing) void load(); }}>
+              {t(managing ? "openChat" : "openAdmin")}
+            </button>
+          )}
           <button lang={other} onClick={() => { saveLanguage(other); setLanguage(other); }}>
             {translate(other, "languageName")}
           </button>
@@ -92,7 +100,8 @@ export function App() {
       {view.name === "signed-in" && invite !== null && (
         <Invitation key={invite} invite={invite} t={t} onFinished={finishInvitation} onSessionEnded={endSession} />
       )}
-      {view.name === "signed-in" && invite === null && (
+      {showAdmin && managing && <Admin language={language} t={t} onSessionEnded={endSession} />}
+      {view.name === "signed-in" && invite === null && !(showAdmin && managing) && (
         <Chat
           children={view.children} language={language} t={t}
           onSessionEnded={endSession}

@@ -9,12 +9,13 @@ The React chat for parents. Arabic is the default language, and English is one c
 | [src/Chat.tsx](src/Chat.tsx) | The conversation: child selection, quick questions, typed questions, and answers. |
 | [src/understand.ts](src/understand.ts) | Keyword rules that find the topic and the child in a typed question. |
 | [src/Invitation.tsx](src/Invitation.tsx) | The family invitation: type a child's full name and see who is confirmed. |
+| [src/Admin.tsx](src/Admin.tsx), [src/adminApi.ts](src/adminApi.ts) | The administrator's dashboard: term, student list, and families. |
 | [src/invite.ts](src/invite.ts) | Takes the invitation out of the address and keeps it for this tab only. |
 | [src/api.ts](src/api.ts) | Calls to the backend. The session stays in an HTTP-only cookie. |
 | [src/google.ts](src/google.ts) | Loads Google Identity Services. |
 | [src/i18n.ts](src/i18n.ts) | Language choice, text lookup, and dates. |
 | [src/locales/](src/locales/) | Interface text and recognized words. `ar.json` is the only repository file that contains Arabic. |
-| [src/App.test.tsx](src/App.test.tsx), [src/Invitation.test.tsx](src/Invitation.test.tsx) | Tests with simulated server and Google replies. |
+| [src/App.test.tsx](src/App.test.tsx), [src/Invitation.test.tsx](src/Invitation.test.tsx), [src/Admin.test.tsx](src/Admin.test.tsx) | Tests with simulated server and Google replies. |
 
 The chat answers two questions: what a child studied, and what the homework is. It has no language model. Keyword rules read typed text inside the browser, and the text is never sent to the server. A child is found by full name or first name, and a name alone selects the child and asks for the topic. Answers are built from the status and date that the server returns.
 
@@ -43,4 +44,4 @@ SIGNIN_CLIENT_ID="$(cat ~/.config/al-safwa/signin-client-id)" \
   --host 127.0.0.1 --port 8000 --no-access-log
 ```
 
-Open <http://localhost:8000/>, not `127.0.0.1`, because Google accepts only the listed origin.
+Open <http://localhost:8000/>, because Google accepts only the listed origin. The local app redirects `127.0.0.1` there. An administrator account opens on the dashboard and can switch to the chat.

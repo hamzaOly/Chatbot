@@ -1,11 +1,11 @@
-"""Tables for reader accounts, sync measurements, users, sessions, and the audit trail."""
+"""Tables for reader accounts, sync measurements, users, sessions, families, and the audit trail."""
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 
 from sqlalchemy import (
-    CheckConstraint, DateTime, ForeignKey, Integer, LargeBinary, SmallInteger, String, Text, func,
-    text,
+    Boolean, CheckConstraint, Date, DateTime, ForeignKey, Index, Integer, LargeBinary, SmallInteger,
+    String, Text, UniqueConstraint, false, func, text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
@@ -149,3 +149,93 @@ class AuditEvent(Base):
 
     def __repr__(self) -> str:
         return f"AuditEvent(id={self.id!r}, action={self.action!r})"
+
+
+class Term(Base):
+    """A school term. At most one is current, and its end date ends family access."""
+
+    __tablename__ = "term"
+    __table_args__ = (
+        CheckConstraint("ends_on > starts_on", name="date_order"),
+        Index("uq_term_current", "is_current", unique=True, postgresql_where=text("is_current")),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(50), unique=True)
+    starts_on: Mapped[date] = mapped_column(Date)
+    ends_on: Mapped[date] = mapped_column(Date)
+    is_current: Mapped[bool] = mapped_column(Boolean, server_default=false())
+
+
+class Section(Base):
+    """A grade and section, such as grade 5 section B. It is kept across terms."""
+
+    __tablename__ = "section"
+    __table_args__ = (UniqueConstraint("grade", "name_key"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    grade: Mapped[str] = mapped_column(String(4))
+    name: Mapped[str] = mapped_column(String(20))
+    # The normalized name, so spelling variants of one section name stay one section.
+    name_key: Mapped[str] = mapped_column(String(20))
+
+
+class Student(Base):
+    """One row of the term student list. The name is encrypted and found by its keyed hash."""
+
+    __tablename__ = "student"
+    # Two students may share a name in one term, but not in one section.
+    __table_args__ = (UniqueConstraint("term_id", "name_hash", "section_id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    term_id: Mapped[int] = mapped_column(ForeignKey("term.id", ondelete="CASCADE"))
+    section_id: Mapped[int] = mapped_column(ForeignKey("section.id"))
+    encrypted_name: Mapped[bytes] = mapped_column(LargeBinary)
+    name_hash: Mapped[str] = mapped_column(String(64))
+
+    def __repr__(self) -> str:
+        return f"Student(id={self.id!r}, section_id={self.section_id!r})"
+
+
+class Family(Base):
+    """A family invitation. It may have as many accounts as its seats plus two."""
+
+    __tablename__ = "family"
+    __table_args__ = (CheckConstraint("seats BETWEEN 1 AND 20", name="seats_range"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    term_id: Mapped[int] = mapped_column(ForeignKey("term.id"))
+    seats: Mapped[int] = mapped_column(SmallInteger)
+    encrypted_label: Mapped[bytes | None] = mapped_column(LargeBinary)
+    # SHA-256 of the link value. The value itself is never stored.
+    link_hash: Mapped[str | None] = mapped_column(String(64), unique=True)
+    failed_attempts: Mapped[int] = mapped_column(SmallInteger, server_default=text("0"))
+    locked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    def __repr__(self) -> str:
+        return f"Family(id={self.id!r}, seats={self.seats!r})"
+
+
+class FamilyMember(Base):
+    """A Google account that joined a family: the father, the mother, or the student."""
+
+    __tablename__ = "family_member"
+
+    family_id: Mapped[int] = mapped_column(ForeignKey("family.id", ondelete="CASCADE"), primary_key=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("app_user.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class FamilyChild(Base):
+    """A verified child. A student belongs to at most one family."""
+
+    __tablename__ = "family_child"
+
+    family_id: Mapped[int] = mapped_column(ForeignKey("family.id", ondelete="CASCADE"), primary_key=True)
+    student_id: Mapped[int] = mapped_column(
+        ForeignKey("student.id", ondelete="CASCADE"), primary_key=True, unique=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

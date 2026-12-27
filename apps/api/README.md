@@ -14,13 +14,15 @@ This folder holds the FastAPI backend and the phase one feasibility tools. Every
 | [app/homework_demo.html](app/homework_demo.html) | Demo page that fetches and displays the homework answer. |
 | [app/client_demo.py](app/client_demo.py) | Opt-in local app that serves the built [web client](../client/README.md) with real sign-in and synthetic homework and lessons. |
 | [app/db.py](app/db.py) | Creates the database engine from `DATABASE_URL` and hides bound values from logs. |
-| [app/models.py](app/models.py) | Defines the reader, sync, user, session, nonce, and audit tables. |
+| [app/models.py](app/models.py) | Defines the reader, sync, user, session, nonce, audit, term, section, student, and family tables. |
 | [app/crypto.py](app/crypto.py) | Encrypts OAuth secrets before storage and creates the owner-only key file. |
-| [alembic/](alembic/) | Database migrations. [0001_reader_accounts.py](alembic/versions/0001_reader_accounts.py) creates the reader, OAuth state, and sync tables. [0002_sign_in_and_sessions.py](alembic/versions/0002_sign_in_and_sessions.py) creates the user, session, sign-in nonce, and audit tables. |
+| [alembic/](alembic/) | Database migrations. [0001_reader_accounts.py](alembic/versions/0001_reader_accounts.py) creates the reader, OAuth state, and sync tables. [0002_sign_in_and_sessions.py](alembic/versions/0002_sign_in_and_sessions.py) creates the user, session, sign-in nonce, and audit tables. [0003_students_and_families.py](alembic/versions/0003_students_and_families.py) creates the term, section, student, and family tables. |
 | [app/google_oauth.py](app/google_oauth.py) | Reads the Web client file, builds the consent URL with PKCE, checks scopes and identity, and calls Google's token and revoke endpoints. |
 | [app/reader_accounts.py](app/reader_accounts.py) | Links each reader account once, stores its encrypted refresh token, refreshes access tokens, and serves the local admin routes. |
 | [app/sync_measure.py](app/sync_measure.py) | Measures one read-only pass over every active course of the linked accounts and stores counts only in `sync_run`. |
 | [app/auth.py](app/auth.py) | Verifies Google sign-in, issues and checks the assistant's sessions, and serves the sign-in and session administration routes. |
+| [app/names.py](app/names.py) | Unifies spelling variants of student names and turns a name into a keyed hash. |
+| [app/student_list.py](app/student_list.py) | Local command that sets the current term and imports its student list from Excel. |
 | [app/users.py](app/users.py) | Local command that lists signed-in users with masked emails and makes one the administrator. |
 | [app/signin_demo.html](app/signin_demo.html) | Opt-in local page for checking Google sign-in and session extensions. |
 | [tests/](tests/) | Synthetic tests for every module above. [tests/fixtures/demo-notice.pdf](tests/fixtures/demo-notice.pdf) is a one-page synthetic PDF. |
@@ -89,6 +91,33 @@ DATABASE_URL="postgresql+psycopg:///al_safwa_dev" "$venv_dir/bin/python" -m app.
 ```
 
 [tests/test_auth.py](tests/test_auth.py) signs fake ID tokens with a test key and verifies them with the real `google-auth` code.
+
+## Import the Term Student List
+
+Use invented names until the owner approves real student data. The Excel file is an `.xlsx` workbook with one filled sheet, one heading row, and exactly three columns in this order:
+
+| Column | Content |
+|---|---|
+| 1. Full name | At least four parts. Letters only, no numbers. |
+| 2. Grade | `KG1`, `KG2`, or a number from 1 to 12. |
+| 3. Section | For example `B`. |
+
+The headings may be in any language. Create the name lookup key once. Losing it means importing the list again:
+
+```bash
+"$venv_dir/bin/python" -m app.crypto generate-key --path ~/.config/al-safwa/name-lookup.key
+```
+
+Set the term, then check and import the file from `apps/api`:
+
+```bash
+export DATABASE_URL="postgresql+psycopg:///al_safwa_dev"
+"$venv_dir/bin/python" -m app.student_list term "Fake term" 2027-01-31 2027-06-15
+"$venv_dir/bin/python" -m app.student_list check students.xlsx
+"$venv_dir/bin/python" -m app.student_list import students.xlsx
+```
+
+One problem row stops the whole import, and rows are reported by number without names. `import` shows the changes and saves them only after `yes`. The file replaces the current term's list: a student missing from it is deleted and leaves the family. A student whose name is unique keeps the family link after moving to another section. When several students share a name, a changed section counts as a new student, so a family never passes to the wrong child.
 
 ## Link the Reader Accounts
 

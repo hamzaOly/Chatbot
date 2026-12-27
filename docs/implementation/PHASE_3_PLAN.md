@@ -2,7 +2,7 @@
 
 [Delivery plan](DELIVERY_PLAN.md) · [Sign-in and invitations](../workflows/ACCESS_AND_INVITATIONS.md) · [Privacy and access control](../security/PRIVACY_AND_ACCESS_CONTROL.md) · [Phase 2 plan](PHASE_2_PLAN.md)
 
-**Status:** The owner approved the rules on 2026-12-27. Nothing here is implemented. Each milestone, installation, migration, and use of real student data needs its own approval. The Android part of milestone 2.6 is postponed and does not block this phase.
+**Status:** The owner approved the rules on 2026-12-27. Milestone 3.1 is implemented and tested with invented names. The rest is planned. Each milestone, installation, migration, and use of real student data needs its own approval. The Android part of milestone 2.6 is postponed and does not block this phase.
 
 ## Goal
 
@@ -43,14 +43,14 @@ The limit in Q1 matters because a link that works for a whole term can be forwar
 
 ## Data
 
-Migration `0003` is proposed with these tables:
+Migration `0003` has these tables. The account limit is always the seats plus two, so it is not stored.
 
 | Table | Contents |
 |---|---|
 | `term` | Name, start and end dates, and which term is current. |
 | `section` | Grade and section name. |
 | `student` | Term, section, encrypted full name, and a keyed hash of the normalized name. |
-| `family` | Term, seats, account limit, link hash, failed attempts, and lock time. An optional label set by the administrator is encrypted. |
+| `family` | Term, seats, link hash, failed attempts, and lock time. An optional label set by the administrator is encrypted. |
 | `family_member` | Family and user. |
 | `family_child` | Family and student. A student belongs to one family. |
 
@@ -70,6 +70,8 @@ The existing `parent` role covers every family member, so no new role is needed.
 | 3.6 Staff | Staff invitations and assigned sections. | A migration |
 
 Start with 3.1 to 3.3, using local commands for administration. They prove the access rules before the dashboard is built.
+
+**Result of 3.1:** on 2026-12-27 the import was implemented in `app/student_list.py` and `app/names.py`. `openpyxl` 3.1.5 is installed. Migration `0003` is applied to `al_safwa_dev`, which kept its existing records, and the name lookup key is stored outside the repository. 17 new tests pass, 132 in total (V-26). The owner has not run an import yet. Moving families to a new term is part of 3.2.
 
 ## Tests
 

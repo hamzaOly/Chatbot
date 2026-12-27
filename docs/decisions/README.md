@@ -357,3 +357,24 @@ term and resumes when the child's full name matches exactly one student in the n
 new link for every term was rejected because it repeats the work for every family. The
 details are in the [phase 3 plan](../implementation/PHASE_3_PLAN.md). Nothing is
 implemented yet.
+
+## Student list import and name lookup
+
+The administrator's Excel file is read with `openpyxl`, because the school already works in
+Excel. Exporting to CSV was rejected: it adds a manual step, and Excel often saves Arabic
+CSV files in an encoding that breaks the names. Columns are read by position, so headings
+can be in any language. A fourth column is refused, which keeps phone numbers and other
+personal data out.
+
+Any problem row stops the whole import. Saving only the good rows was rejected, because a
+half-imported list would look complete. Grades are `KG1`, `KG2`, or 1 to 12, so one grade
+cannot appear under several spellings.
+
+Names are encrypted and found through a keyed hash (HMAC-SHA-256) with its own key. A plain
+hash was rejected, because anyone with a database copy could test guessed names. Matching
+ignores spaces, vowel marks, all hamza forms, taa marbuta against haa, and alef maqsura
+against yaa. Such variants are common in typed names. If two listed students become equal
+this way, they count as sharing a name and the administrator links them.
+
+A student missing from a new file is deleted, so the system keeps no more student data than
+the current list needs. The command shows how many of them belong to families before saving.

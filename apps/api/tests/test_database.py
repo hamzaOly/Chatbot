@@ -1,4 +1,4 @@
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 from alembic import command
 from alembic.autogenerate import compare_metadata
@@ -9,7 +9,10 @@ from sqlalchemy.exc import IntegrityError
 
 from app.crypto import TokenCipher
 from app.db import Base
-from app.models import AppUser, AuditEvent, OAuthState, ReaderAccount, SyncRun, UserSession
+from app.models import (
+    AppUser, AuditEvent, Family, FamilyChild, FamilyMember, OAuthState, ReaderAccount, Section, Student,
+    SyncRun, Term, UserSession,
+)
 from db_support import TABLES, MigratedDatabaseCase
 
 
@@ -31,6 +34,22 @@ def reader(number=1, subject="fake-subject-1", status="linked", token=b"fake-cip
         account_number=number, google_subject=subject, status=status,
         encrypted_refresh_token=token, granted_scopes="openid",
     )
+
+
+def term(term_id=1, name="Fake term", ends_on=date(2027, 6, 30), is_current=True):
+    return Term(id=term_id, name=name, starts_on=date(2027, 1, 1), ends_on=ends_on, is_current=is_current)
+
+
+def school():
+    return [term(), Section(id=1, grade="5", name="B", name_key="b")]
+
+
+def student(student_id=1, name_hash="c" * 64):
+    return Student(id=student_id, term_id=1, section_id=1, encrypted_name=b"fake", name_hash=name_hash)
+
+
+def family(family_id=1, seats=2, link_hash=None):
+    return Family(id=family_id, term_id=1, seats=seats, link_hash=link_hash)
 
 
 class DatabaseTests(MigratedDatabaseCase):
@@ -74,12 +93,26 @@ class DatabaseTests(MigratedDatabaseCase):
             "unknown session client": [user(), user_session(client="ios")],
             "session for a missing user": [user_session(user_id=999)],
             "duplicate session token": [user(), user_session(), user_session()],
+            "term that ends before it starts": [term(ends_on=date(2026, 1, 1))],
+            "two current terms": [term(), term(term_id=2, name="Other")],
+            "same student twice in a section": [school(), student(), student(student_id=2)],
+            "family without seats": [school(), family(seats=0)],
+            "two families with one link": [school(), family(link_hash="d" * 64),
+                                           family(family_id=2, link_hash="d" * 64)],
+            "student in two families": [school(), [student(), family(), family(family_id=2)],
+                                        FamilyChild(family_id=1, student_id=1),
+                                        FamilyChild(family_id=2, student_id=1)],
         }
         for name, rows in cases.items():
             with self.subTest(name):
                 session = self.sessions()
                 try:
-                    session.add_all(rows)
+                    # A nested list holds valid rows that the later rows depend on.
+                    for row in rows:
+                        if isinstance(row, list):
+                            session.add_all(row)
+                            session.flush()
+                    session.add_all(row for row in rows if not isinstance(row, list))
                     with self.assertRaises(IntegrityError):
                         session.flush()
                 finally:
@@ -97,6 +130,21 @@ class DatabaseTests(MigratedDatabaseCase):
             self.assertEqual(connection.execute(text("SELECT count(*) FROM user_session")).scalar_one(), 0)
             event = connection.execute(text("SELECT actor_user_id, target_user_id, details FROM audit_event")).one()
         self.assertEqual(tuple(event), (None, None, {}))
+
+    def test_deleting_a_student_or_user_removes_only_their_family_link(self):
+        with self.sessions.begin() as session:
+            session.add_all([*school(), user()])
+            session.flush()
+            session.add_all([student(), family()])
+            session.flush()
+            session.add_all([FamilyChild(family_id=1, student_id=1), FamilyMember(family_id=1, user_id=1)])
+        with self.sessions.begin() as session:
+            session.delete(session.get(Student, 1))
+            session.delete(session.get(AppUser, 1))
+        with self.sessions() as session:
+            self.assertIsNone(session.get(FamilyChild, (1, 1)))
+            self.assertIsNone(session.get(FamilyMember, (1, 1)))
+            self.assertIsNotNone(session.get(Family, 1))
 
     def test_sync_run_defaults(self):
         with self.sessions.begin() as session:

@@ -1,0 +1,60 @@
+"""Compare student names despite common spelling differences, without storing them readable."""
+
+import hashlib
+import hmac
+import unicodedata
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from .crypto import SecretKeyError, read_key
+
+
+DEFAULT_NAME_KEY_FILE = Path.home() / ".config" / "al-safwa" / "name-lookup.key"
+MINIMUM_NAME_PARTS = 4
+MINIMUM_KEY_LENGTH = 32
+
+# Letters that people and keyboards interchange. Hamza and vowel marks are handled as marks.
+LETTER_VARIANTS = str.maketrans({
+    "\N{ARABIC LETTER TEH MARBUTA}": "\N{ARABIC LETTER HEH}",
+    "\N{ARABIC LETTER ALEF MAKSURA}": "\N{ARABIC LETTER YEH}",
+    "\N{ARABIC LETTER FARSI YEH}": "\N{ARABIC LETTER YEH}",
+    "\N{ARABIC LETTER KEHEH}": "\N{ARABIC LETTER KAF}",
+    "\N{ARABIC LETTER ALEF WASLA}": "\N{ARABIC LETTER ALEF}",
+    "\N{ARABIC TATWEEL}": None,
+})
+
+
+def normalize(text: str) -> str:
+    """Drop spaces, marks, and punctuation, and unify letter variants. Every letter still counts."""
+    plain = unicodedata.normalize("NFKD", text).translate(LETTER_VARIANTS).casefold()
+    return "".join(character for character in plain if character.isalnum())
+
+
+def name_parts(text: str) -> list[str]:
+    return [part for part in text.split() if normalize(part)]
+
+
+def is_plausible_name(text: str) -> bool:
+    """Letters, marks, and simple separators only. This keeps numbers out of the name column."""
+    return all(
+        unicodedata.category(character)[0] in "LM" or character in " -'."
+        for character in unicodedata.normalize("NFKD", text)
+    )
+
+
+@dataclass(frozen=True)
+class NameIndex:
+    """Turns a name into a keyed hash. Without the key, a guessed name cannot be tested."""
+
+    key: bytes = field(repr=False)
+
+    def __post_init__(self) -> None:
+        if len(self.key) < MINIMUM_KEY_LENGTH:
+            raise SecretKeyError("The name lookup key is too short.")
+
+    def hash(self, name: str) -> str:
+        return hmac.new(self.key, normalize(name).encode("utf-8"), hashlib.sha256).hexdigest()
+
+
+def load_name_index() -> NameIndex:
+    return NameIndex(read_key("NAME_LOOKUP_KEY", DEFAULT_NAME_KEY_FILE))

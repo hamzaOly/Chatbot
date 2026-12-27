@@ -1,4 +1,4 @@
-"""Encrypt OAuth secrets before they are stored, and manage the local key file."""
+"""Encrypt secrets and personal data before they are stored, and manage the local key files."""
 
 import argparse
 import os
@@ -49,20 +49,25 @@ class TokenCipher:
             raise DecryptionError("A stored secret could not be decrypted.") from None
 
 
-def load_cipher() -> TokenCipher:
-    """Read the key from READER_TOKEN_KEY, or else from an owner-only key file."""
-    key = os.getenv("READER_TOKEN_KEY")
+def read_key(variable: str, default_file: Path) -> bytes:
+    """Read a key from an environment variable, or else from an owner-only key file."""
+    key = os.getenv(variable)
     if key:
-        return TokenCipher(key)
+        return key.encode("utf-8")
 
-    path = Path(os.getenv("READER_TOKEN_KEY_FILE") or DEFAULT_KEY_FILE).expanduser()
+    path = Path(os.getenv(f"{variable}_FILE") or default_file).expanduser()
     try:
         mode = path.stat().st_mode
         if mode & (stat.S_IRWXG | stat.S_IRWXO):
             raise SecretKeyError("The key file must be readable only by its owner.")
-        return TokenCipher(path.read_bytes().strip())
+        return path.read_bytes().strip()
     except OSError:
         raise SecretKeyError("The encryption key file could not be read.") from None
+
+
+def load_cipher() -> TokenCipher:
+    """Read the key from READER_TOKEN_KEY, or else from an owner-only key file."""
+    return TokenCipher(read_key("READER_TOKEN_KEY", DEFAULT_KEY_FILE))
 
 
 def generate_key_file(path: Path) -> None:
@@ -73,7 +78,7 @@ def generate_key_file(path: Path) -> None:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Create the reader token encryption key file.")
+    parser = argparse.ArgumentParser(description="Create an owner-only key file.")
     parser.add_argument("command", choices=["generate-key"])
     parser.add_argument("--path", type=Path, default=DEFAULT_KEY_FILE)
     args = parser.parse_args()

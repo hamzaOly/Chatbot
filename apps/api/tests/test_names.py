@@ -1,0 +1,61 @@
+import unittest
+
+from app.crypto import SecretKeyError
+from app.names import NameIndex, is_plausible_name, name_parts, normalize
+
+LETTERS = {
+    "a": "ALEF", "A": "ALEF WITH HAMZA ABOVE", "I": "ALEF WITH HAMZA BELOW", "~": "ALEF WITH MADDA ABOVE",
+    "b": "BEH", "d": "DAL", "h": "HEH", "H": "HAH", "l": "LAM", "m": "MEEM", "r": "REH", "s": "SEEN",
+    "t": "TEH", "T": "TEH MARBUTA", "f": "FEH", "S": "SAD", "y": "YEH", "Y": "ALEF MAKSURA", "e": "AIN",
+    "n": "NOON", "k": "KAF", "x": "TAH", "w": "WAW",
+}
+
+
+def arabic(text):
+    """Spell a synthetic Arabic name with one Latin symbol per letter, as repository files are English."""
+    import unicodedata
+    return "".join(
+        unicodedata.lookup(f"ARABIC LETTER {LETTERS[symbol]}") if symbol in LETTERS else symbol for symbol in text
+    )
+
+
+class NameTests(unittest.TestCase):
+    def setUp(self):
+        self.index = NameIndex(b"k" * 32)
+
+    def same(self, first, second):
+        return self.index.hash(arabic(first)) == self.index.hash(arabic(second))
+
+    def test_common_spelling_variants_match(self):
+        base = "sarT AHmd ebd allh mSxfY"
+        for variant in (
+            "sarh AHmd ebd allh mSxfY", "sarT aHmd ebd allh mSxfY", "sarT AHmd ebdallh mSxfY",
+            "  sarT   AHmd ebd allh  mSxfy ", "sarT IHmd ebd allh mSxfY",
+            "sa\N{ARABIC FATHA}rT AHmd ebd allh mSxfY", "sa\N{ARABIC TATWEEL}rT AHmd ebd allh mSxfY",
+            "sarT\N{ZERO WIDTH NON-JOINER} AHmd ebd allh mSxfY",
+        ):
+            with self.subTest(variant):
+                self.assertTrue(self.same(base, variant))
+        self.assertTrue(self.same("~dm", "adm"))
+
+    def test_a_missing_or_different_part_does_not_match(self):
+        base = "sarT AHmd ebd allh mSxfY"
+        for other in ("sarT AHmd ebd allh", "sarT mHmd ebd allh mSxfY", "smrT AHmd ebd allh mSxfY",
+                      "AHmd sarT ebd allh mSxfY"):
+            with self.subTest(other):
+                self.assertFalse(self.same(base, other))
+
+    def test_parts_and_allowed_characters(self):
+        self.assertEqual(len(name_parts("Maya  Omar - Sami Fake")), 4)
+        self.assertTrue(is_plausible_name(arabic("sarT AHmd")))
+        self.assertTrue(is_plausible_name("Maya Al-Fake"))
+        for text in ("Maya 0790000000", "Maya <b>", "=Maya", "maya@example.test"):
+            self.assertFalse(is_plausible_name(text), text)
+
+    def test_the_hash_depends_on_the_key_and_hides_both(self):
+        other = NameIndex(b"o" * 32)
+        self.assertNotEqual(self.index.hash("Maya"), other.hash("Maya"))
+        self.assertNotIn("kkkk", repr(self.index))
+        self.assertEqual(normalize("MAYA"), "maya")
+        with self.assertRaises(SecretKeyError):
+            NameIndex(b"short")

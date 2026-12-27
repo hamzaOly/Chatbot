@@ -12,6 +12,7 @@ This folder holds the FastAPI backend and the phase one feasibility tools. Every
 | [app/homework.py](app/homework.py) | Defines the assignment source contract and builds answers for the authorized section. |
 | [app/homework_demo.py](app/homework_demo.py) | Opt-in local app with three synthetic homework scenarios. |
 | [app/homework_demo.html](app/homework_demo.html) | Demo page that fetches and displays the homework answer. |
+| [app/client_demo.py](app/client_demo.py) | Opt-in local app that serves the built [web client](../client/README.md) with real sign-in and synthetic homework and lessons. |
 | [app/db.py](app/db.py) | Creates the database engine from `DATABASE_URL` and hides bound values from logs. |
 | [app/models.py](app/models.py) | Defines the reader, sync, user, session, nonce, and audit tables. |
 | [app/crypto.py](app/crypto.py) | Encrypts OAuth secrets before storage and creates the owner-only key file. |
@@ -63,6 +64,8 @@ Sign-in is on when `SIGNIN_CLIENT_ID` holds the Web client ID of the sign-in pro
 | `POST /auth/google` | Valid Google ID token | Signs in. `client` is `web` for a cookie or `android` for a token in the response. |
 | `POST /auth/sign-out` | Signed in | Ends the current session. |
 | `GET /me` | Signed in | Role, name, and session expiry. |
+| `GET /children` | Signed in | ID and name of each child in the user's current grants. Available when homework is configured. |
+| `GET /children/{id}/lessons` | Signed in | Published lessons for a child in the user's current grants, with the same reply format as homework. |
 | `GET /admin/sessions` | Administrator | Active sessions with masked emails. |
 | `POST /admin/sessions/extend` | Administrator | `{"user_id": 3, "days": 30}` or `{"until": "2027-06-30"}` for all parents. Never past one year from the Google sign-in. |
 | `POST /admin/users/{id}/revoke-sessions` | Administrator | Ends all of a user's sessions. |

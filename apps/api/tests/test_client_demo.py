@@ -1,0 +1,89 @@
+import os
+import tempfile
+from datetime import UTC, datetime
+from pathlib import Path
+from unittest import TestCase
+from unittest.mock import patch
+
+from cryptography.fernet import Fernet
+from fastapi.testclient import TestClient
+
+from app.auth import Auth
+from app.client_demo import app_from_environment, create_client_demo
+from app.crypto import TokenCipher
+from app.main import create_app
+from db_support import MigratedDatabaseCase
+
+
+class ClientDemoTests(MigratedDatabaseCase):
+    def setUp(self):
+        super().setUp()
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.build = Path(folder.name)
+        (self.build / "index.html").write_text("<title>fake build</title>", encoding="utf-8")
+        self.nonce = ""
+        self.auth = Auth(
+            "fake-client-id", self.claims, TokenCipher(Fernet.generate_key()), self.sessions,
+            clock=lambda: datetime.now(UTC),
+        )
+        self.client = self.enterContext(
+            TestClient(create_client_demo(self.auth, self.build), base_url="https://testserver")
+        )
+
+    def claims(self, token):
+        return {"aud": "fake-client-id", "iss": "https://accounts.google.com", "nonce": self.nonce,
+                "sub": "fake-subject", "email": "parent@example.test", "email_verified": True,
+                "name": "Fake Parent"}
+
+    def sign_in(self):
+        self.nonce = self.client.post("/auth/nonce").json()["nonce"]
+        response = self.client.post(
+            "/auth/google", json={"credential": "fake", "client": "web"},
+            headers={"Origin": "http://localhost:8000"},
+        )
+        self.assertEqual(response.status_code, 200, response.text)
+
+    def test_serves_the_build_and_public_configuration(self):
+        self.assertIn("fake build", self.client.get("/").text)
+        self.assertEqual(self.client.get("/client-config").json(), {"google_client_id": "fake-client-id"})
+
+    def test_lessons_need_sign_in_and_link_to_their_source(self):
+        self.assertEqual(self.client.get("/children/maya/lessons").status_code, 401)
+        self.sign_in()
+        for child, status in [("maya", "found"), ("omar", "found"), ("lina", "unverified")]:
+            answer = self.client.get(f"/children/{child}/lessons").json()
+            self.assertEqual(answer["status"], status)
+            self.assertIn("essons", answer["message"])
+            for item in answer["assignments"]:
+                self.assertIn(item["title"], self.client.get(item["source_link"]).text)
+        self.assertEqual(self.client.get("/children/unknown/lessons").status_code, 404)
+        self.assertEqual(self.client.get("/sources/lesson-unknown").status_code, 404)
+
+    def test_children_and_homework_need_sign_in_and_cover_three_outcomes(self):
+        self.assertEqual(self.client.get("/children").status_code, 401)
+        self.assertEqual(self.client.get("/children/maya/homework").status_code, 401)
+        self.sign_in()
+
+        children = self.client.get("/children").json()
+        self.assertEqual([child["name"] for child in children], ["Maya", "Omar", "Lina"])
+        for child, status in zip(children, ["found", "empty", "unverified"], strict=True):
+            answer = self.client.get(f"/children/{child['child_id']}/homework").json()
+            self.assertEqual(answer["status"], status)
+            for item in answer["assignments"]:
+                self.assertIn(item["title"], self.client.get(item["source_link"]).text)
+        self.assertEqual(self.client.get("/children/unknown/homework").status_code, 404)
+
+
+class ClientDemoSetupTests(TestCase):
+    def test_refuses_to_start_without_a_build_or_sign_in(self):
+        auth = Auth("fake-client-id", None, None, None)
+        with tempfile.TemporaryDirectory() as folder, self.assertRaisesRegex(RuntimeError, "not built"):
+            create_client_demo(auth, Path(folder))
+        with patch.dict(os.environ, {"SIGNIN_CLIENT_ID": ""}), self.assertRaisesRegex(RuntimeError, "SIGNIN"):
+            app_from_environment()
+
+    def test_default_app_excludes_the_client(self):
+        with TestClient(create_app()) as client:
+            for path in ("/", "/client-config", "/children"):
+                self.assertEqual(client.get(path).status_code, 404)

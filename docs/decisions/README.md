@@ -290,3 +290,48 @@ new administrator is made by a local command on the server, so no route can gran
 role. When sign-in is on, the reader account routes need the administrator role instead
 of `ADMIN_SETUP_KEY`.
 
+## Arabic as the chat language for parents
+
+The owner decided on 2026-12-27 that the chat speaks to parents in Arabic. Arabic is
+therefore the client's default language. English stays supported, as the MVP scope requires.
+
+Repository files are otherwise in English only, so the Arabic interface text is kept in
+one translation file, `apps/client/src/locales/ar.json`. Components refer to text by key.
+The alternatives were Arabic text inside components, which would spread the exception
+across the source code, and Unicode escapes, which nobody can review easily.
+
+## Web client served by the API
+
+The first client in milestone 2.6 is a React page built with Vite and written in
+TypeScript. FastAPI serves the built files, so the page and the API share one origin. The
+HTTP-only session cookie then works without cross-origin rules, and Google already lists
+that origin. A separate Vite development server was rejected because it needs a second
+origin in Google and in the server's origin check.
+
+`GET /children` returns the ID and name of each child in the signed-in user's current
+grants, and never the section. The local app in `app/client_demo.py` gives every signed-in
+user the same synthetic children, so it is a separate entry point and the default app
+excludes it. It also serves the public Google client ID, which keeps the ID out of the
+repository and the build.
+
+Node.js comes from the official archive, because Ubuntu packages version 22 and Capacitor 9
+needs 24 or later. Package versions are pinned, and install scripts are disabled.
+
+## Lessons question and typed conversation without a language model
+
+On 2026-12-27 the owner asked for a second question, what the children studied today, and
+for a real conversation. `GET /children/{child_id}/lessons` uses the same grants, summary
+window, and three outcomes as homework. How real Classroom posts are divided into lessons
+and homework is decided with the sync in phase 4.
+
+Parents can type or use two quick buttons. Keyword rules in the client find the topic and
+the child's first name. A follow-up such as "and Omar?" repeats the previous topic, and a
+question without a name is about the selected child. The chat says so when it does not
+understand, and when the question is about another day or the whole week. Typed text never
+leaves the browser. The Arabic keywords are in `ar.json`, so the language exception now
+covers the words the chat recognizes as well as the text it shows.
+
+The alternative was a language model now. It would understand freer wording, but the
+provider, its cost, and the privacy rules for outside requests are still open. Keyword
+rules miss unusual wording and need new words over time. They can stay as a free first
+step in front of a model later.

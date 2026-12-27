@@ -1,4 +1,4 @@
-"""Build section-scoped homework answers from a local assignment source."""
+"""Build section-scoped homework and lesson answers from a local source of posts."""
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
@@ -63,6 +63,7 @@ def summary_window(now: datetime) -> tuple[date, datetime, datetime]:
 class HomeworkAnswers:
     parent_grants: Mapping[str, Mapping[str, str]]
     read_assignments: Callable[[str, datetime, datetime], list[HomeworkAssignment]]
+    topic: Literal["homework", "lessons"] = "homework"
 
     def answer_for(self, section_id: str) -> HomeworkAnswer:
         now = school_now()
@@ -81,9 +82,12 @@ class HomeworkAnswers:
                         assignment.title, assignment.source_link, published.astimezone(AMMAN).date()
                     ))
         except HomeworkReadError:
-            return HomeworkAnswer("unverified", "Homework could not be verified.", [], day)
+            return HomeworkAnswer("unverified", f"{self.topic.capitalize()} could not be verified.", [], day)
         if items:
-            return HomeworkAnswer("found", f"Published homework for {day}.", items, day)
+            return HomeworkAnswer("found", f"Published {self.topic} for {day}.", items, day)
         return HomeworkAnswer(
-            "empty", f"No published homework was found for this section for {day}.", [], day
+            "empty",
+            f"No published {self.topic} {'were' if self.topic == 'lessons' else 'was'} found"
+            f" for this section for {day}.",
+            [], day,
         )

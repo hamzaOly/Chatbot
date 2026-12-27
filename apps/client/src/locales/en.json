@@ -1,0 +1,77 @@
+{
+  "appName": "Al Safwa Assistant",
+  "languageName": "English",
+  "loading": "Loading…",
+  "welcomeTitle": "Your child's lessons and homework, in one place",
+  "welcomeText": "Sign in with your Google account to ask about published lessons and homework.",
+  "signInPreparing": "Preparing Google sign-in…",
+  "signInUnavailable": "Google sign-in could not load. Check your connection and try again.",
+  "signInFailed": "Sign-in did not complete. Please try again.",
+  "signInRefused": "This account cannot sign in. Please contact the school.",
+  "sessionEnded": "Your session has ended. Please sign in again.",
+  "connectionError": "The assistant could not be reached. Check your connection and try again.",
+  "retry": "Try again",
+  "signOut": "Sign out",
+  "signOutFailed": "Sign-out did not complete, so you are still signed in. Please try again.",
+  "chatLabel": "Conversation",
+  "greeting": "Hello! Ask me what your child studied or what the homework is.",
+  "noChildren": "No children are linked to your account yet. Please contact the school.",
+  "chooseChild": "Child",
+  "childUnavailable": "{name} is no longer linked to your account. Please contact the school.",
+  "publishedOn": "Published {date}",
+  "askHomework": "What is the homework?",
+  "askLessons": "What did they study today?",
+  "questionHomework": "What is {name}'s homework?",
+  "questionLessons": "What did {name} study today?",
+  "inputLabel": "Your question",
+  "inputHint": "Write your question…",
+  "send": "Send",
+  "checking": "Checking the published posts…",
+  "foundHomework": "Published homework for {name}, {date}:",
+  "foundLessons": "Published lessons for {name}, {date}:",
+  "emptyHomework": "I found no published homework for {name} for {date}.",
+  "emptyLessons": "I found no published lessons for {name} for {date}.",
+  "unverifiedHomework": "I could not check {name}'s homework right now. This does not mean there is none. Please try again later.",
+  "unverifiedLessons": "I could not check {name}'s lessons right now. This does not mean there were none. Please try again later.",
+  "hello": "Hello! Would you like to ask about lessons or homework?",
+  "welcomeBack": "You're welcome! I'm here if you have another question.",
+  "notUnderstood": "I did not understand that. For now I can answer two questions: what your child studied, and what the homework is.",
+  "onlyCurrentDay": "For now I can only answer about the current day's lessons and homework, not earlier days or the whole week.",
+  "vocabulary": {
+    "homework": [
+      "homework",
+      "assignment",
+      "hw"
+    ],
+    "lessons": [
+      "lesson",
+      "study",
+      "studied",
+      "learn",
+      "taught"
+    ],
+    "ignored": [],
+    "otherDays": [
+      "yesterday",
+      "week",
+      "sunday",
+      "monday",
+      "tuesday",
+      "wednesday",
+      "thursday",
+      "friday",
+      "saturday"
+    ],
+    "greetings": [
+      "hello",
+      "hi",
+      "hey"
+    ],
+    "thanks": [
+      "thanks",
+      "thank"
+    ],
+    "prefixes": [],
+    "letters": {}
+  }
+}

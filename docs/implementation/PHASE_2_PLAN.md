@@ -2,7 +2,7 @@
 
 [Delivery plan](DELIVERY_PLAN.md) · [Google integrations](../architecture/GOOGLE_INTEGRATIONS.md) · [Privacy and access control](../security/PRIVACY_AND_ACCESS_CONTROL.md) · [Verification record](../testing/VERIFICATION.md)
 
-**Status:** Milestones 2.1 to 2.5 are complete. The four reader accounts were linked, the first live measurement ran, and Google sign-in passed its live check on 2026-12-26. The eight-day refresh check (P2-06) is due on 2027-01-03. The remaining milestones are planned and not implemented. Each milestone starts only after the owner approves it. Installations, database migrations, and reads of real school accounts need separate approval when they come up.
+**Status:** Milestones 2.1 to 2.5 are complete. The four reader accounts were linked, the first live measurement ran, and Google sign-in passed its live check on 2026-12-26. The eight-day refresh check (P2-06) is due on 2027-01-03. The web part of milestone 2.6 is implemented, and the APK is pending. Each milestone starts only after the owner approves it. Installations, database migrations, and reads of real school accounts need separate approval when they come up.
 
 ## Goal
 
@@ -249,6 +249,8 @@ Using a local sign-in page that is served only when switched on, like the homewo
 3. Test Google sign-in on Android early. It may need a native plugin, which ADR-002 flags as a risk.
 
 **Tests:** T-01 with synthetic data. The same account gets the same answers on web and APK. A search of the built web bundle and APK finds no client secret or server key.
+
+**Result so far:** on 2026-12-27 the web part was implemented in `apps/client/`, with `GET /children` in `app/main.py` and the local app in `app/client_demo.py`. Arabic is the default language. Node.js 26.15.1, React 19.3.1, and Vite 8.4.6 are installed. The same day the owner signed in with a real Google account and saw all three homework outcomes. The lessons question and the typed conversation were then added at the owner's request. 18 client tests and 115 API tests pass (V-24). Still open: an owner check of lessons, typed questions, and sign-out on the page, Capacitor, the Android tools, the Android OAuth client, and the APK.
 
 ## Risks
 

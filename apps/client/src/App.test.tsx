@@ -1,0 +1,237 @@
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { App } from "./App";
+import { safeLink } from "./Chat";
+import { formatDate, translate, type TextKey } from "./i18n";
+import ar from "./locales/ar.json";
+import en from "./locales/en.json";
+import { understand } from "./understand";
+
+type Reply = { status?: number; body?: unknown } | Error;
+let replies: Record<string, Reply>;
+let calls: { path: string; method: string; body?: string }[];
+let finishGoogle: (reply: { credential: string }) => void;
+const initialize = vi.fn((options) => { finishGoogle = options.callback; });
+
+const DAY = "2026-12-27";
+const CHILDREN = [{ child_id: "maya", name: "Maya" }, { child_id: "omar", name: "Omar" }];
+
+function signedIn() {
+  replies["GET /me"] = { body: { user_id: 1, role: "parent", name: "Fake Parent" } };
+  replies["GET /children"] = { body: CHILDREN };
+}
+
+function homework(status: string, assignments: unknown[] = []) {
+  return { body: { status, message: "Server text", assignments, summary_date: DAY } };
+}
+
+beforeEach(() => {
+  localStorage.clear();
+  initialize.mockClear();
+  calls = [];
+  let nonces = 0;
+  replies = {
+    "GET /me": { status: 401 }, "GET /children": { status: 401 },
+    "GET /client-config": { body: { google_client_id: "fake-client" } },
+    "POST /auth/google": { body: {} }, "POST /auth/sign-out": { body: { count: 1 } },
+  };
+  vi.stubGlobal("fetch", async (path: string, init: RequestInit = {}) => {
+    const method = init.method ?? "GET";
+    calls.push({ path, method, body: init.body as string | undefined });
+    const reply = path === "/auth/nonce" ? { body: { nonce: `nonce-${++nonces}` } } : replies[`${method} ${path}`];
+    if (reply instanceof Error) throw reply;
+    return new Response(JSON.stringify(reply?.body ?? {}), { status: reply?.status ?? (reply ? 200 : 500) });
+  });
+  window.google = { accounts: { id: { initialize, renderButton: vi.fn() } } };
+});
+
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+function write(text: string) {
+  fireEvent.change(screen.getByRole("textbox", { name: ar.inputLabel }), { target: { value: text } });
+  fireEvent.click(screen.getByRole("button", { name: ar.send }));
+}
+
+const askButton = () => screen.findByRole("button", { name: ar.askHomework });
+
+test("both languages have the same keys and placeholders", () => {
+  expect(Object.keys(ar).sort()).toEqual(Object.keys(en).sort());
+  const placeholders = (text: string) => (text.match(/\{\w+\}/g) ?? []).sort();
+  for (const key of Object.keys(en).filter((name) => name !== "vocabulary") as TextKey[]) {
+    expect(placeholders(ar[key]), key).toEqual(placeholders(en[key]));
+  }
+});
+
+test("starts in Arabic and remembers a switch to English", async () => {
+  const first = render(<App />);
+  await screen.findByText(ar.welcomeTitle);
+  expect(document.documentElement).toMatchObject({ lang: "ar", dir: "rtl" });
+
+  fireEvent.click(screen.getByRole("button", { name: en.languageName }));
+  await screen.findByText(en.welcomeTitle);
+  expect(document.documentElement).toMatchObject({ lang: "en", dir: "ltr" });
+
+  first.unmount();
+  render(<App />);
+  await screen.findByText(en.welcomeTitle);
+});
+
+test("signs in with the server's nonce and opens the chat", async () => {
+  render(<App />);
+  await waitFor(() => expect(initialize).toHaveBeenCalled());
+  expect(initialize.mock.lastCall![0]).toMatchObject({ client_id: "fake-client", nonce: "nonce-1" });
+
+  signedIn();
+  finishGoogle({ credential: "fake-id-token" });
+  await screen.findByText(ar.greeting);
+  const request = calls.find((call) => call.path === "/auth/google")!;
+  expect(JSON.parse(request.body!)).toEqual({ credential: "fake-id-token", client: "web" });
+  expect(JSON.stringify({ ...localStorage })).not.toContain("fake-id-token");
+});
+
+test.each([[401, "signInFailed"], [403, "signInRefused"]] as const)(
+  "a %i sign-in reply shows its message and prepares a new nonce", async (status, key) => {
+    replies["POST /auth/google"] = { status };
+    render(<App />);
+    await waitFor(() => expect(initialize).toHaveBeenCalledTimes(1));
+    finishGoogle({ credential: "fake-id-token" });
+    await screen.findByText(ar[key]);
+    await waitFor(() => expect(initialize.mock.lastCall![0].nonce).toBe("nonce-2"));
+  },
+);
+
+test("shows published homework with its date and source", async () => {
+  signedIn();
+  replies["GET /children/maya/homework"] = homework("found", [
+    { title: "Equivalent fractions", source_link: "/sources/fractions", published_on: DAY },
+  ]);
+  render(<App />);
+  fireEvent.click(await askButton());
+  const link = await screen.findByRole("link", { name: "Equivalent fractions" });
+  expect(link.getAttribute("href")).toBe(`${location.origin}/sources/fractions`);
+  screen.getByText(translate("ar", "questionHomework", { name: "Maya" }));
+  screen.getByText(translate("ar", "foundHomework", { name: "Maya", date: formatDate("ar", DAY) }));
+  expect(screen.queryByText("Server text")).toBeNull();
+});
+
+test("keeps an empty result and a failed check distinct for the selected child", async () => {
+  signedIn();
+  replies["GET /children/maya/homework"] = homework("empty");
+  replies["GET /children/omar/homework"] = homework("unverified");
+  render(<App />);
+  fireEvent.click(await askButton());
+  await screen.findByText(translate("ar", "emptyHomework", { name: "Maya", date: formatDate("ar", DAY) }));
+  fireEvent.click(screen.getByRole("radio", { name: "Omar" }));
+  fireEvent.click(await askButton());
+  await screen.findByText(translate("ar", "unverifiedHomework", { name: "Omar" }));
+});
+
+test.each([
+  [{ status: 404 }, "childUnavailable"], [{ status: 500 }, "connectionError"],
+  [new Error("offline"), "connectionError"],
+] as const)("explains a failed homework request: %o", async (reply, key) => {
+  signedIn();
+  replies["GET /children/maya/homework"] = reply;
+  render(<App />);
+  fireEvent.click(await askButton());
+  await screen.findByText(translate("ar", key, { name: "Maya" }));
+});
+
+test("an ended session returns to sign-in and clears the conversation", async () => {
+  signedIn();
+  replies["GET /children/maya/homework"] = { status: 401 };
+  render(<App />);
+  fireEvent.click(await askButton());
+  await screen.findByText(ar.sessionEnded);
+  expect(screen.queryByRole("log")).toBeNull();
+});
+
+test("sign-out leaves the chat only when the session really ended", async () => {
+  signedIn();
+  replies["POST /auth/sign-out"] = { status: 500 };
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: ar.signOut }));
+  await screen.findByText(ar.signOutFailed);
+  screen.getByRole("log");
+
+  replies["POST /auth/sign-out"] = { body: { count: 1 } };
+  fireEvent.click(screen.getByRole("button", { name: ar.signOut }));
+  await screen.findByText(ar.welcomeTitle);
+  expect(screen.queryByRole("log")).toBeNull();
+});
+
+test("a parent without linked children sees what to do", async () => {
+  signedIn();
+  replies["GET /children"] = { body: [] };
+  render(<App />);
+  await screen.findByText(ar.noChildren);
+  expect(screen.queryByRole("button", { name: ar.askHomework })).toBeNull();
+});
+
+test("a server failure at startup offers a retry", async () => {
+  replies["GET /me"] = new Error("offline");
+  render(<App />);
+  const retry = await screen.findByRole("button", { name: ar.retry });
+  signedIn();
+  fireEvent.click(retry);
+  await screen.findByText(ar.greeting);
+});
+
+test("links reject script addresses and plain HTTP sites", () => {
+  expect(safeLink("https://classroom.google.com/c/1")).toBe("https://classroom.google.com/c/1");
+  expect(safeLink("javascript:alert(1)")).toBeUndefined();
+  expect(safeLink("http://example.test/")).toBeUndefined();
+});
+
+test("the lessons button asks for lessons, not homework", async () => {
+  signedIn();
+  replies["GET /children/maya/lessons"] = homework("found", [
+    { title: "Mathematics: Fractions", source_link: "/sources/lesson-fractions", published_on: DAY },
+  ]);
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: ar.askLessons }));
+  await screen.findByRole("link", { name: "Mathematics: Fractions" });
+  screen.getByText(translate("ar", "foundLessons", { name: "Maya", date: formatDate("ar", DAY) }));
+  expect(calls.some((call) => call.path.endsWith("/homework"))).toBe(false);
+});
+
+test("a typed conversation follows the child and topic, and its text stays in the browser", async () => {
+  signedIn();
+  for (const child of ["maya", "omar"]) replies[`GET /children/${child}/homework`] = homework("empty");
+  render(<App />);
+  await askButton();
+  write(ar.askHomework);
+  await screen.findByText(translate("ar", "emptyHomework", { name: "Maya", date: formatDate("ar", DAY) }));
+  write("and Omar?");
+  await screen.findByText(translate("ar", "emptyHomework", { name: "Omar", date: formatDate("ar", DAY) }));
+  expect(screen.getByRole<HTMLInputElement>("radio", { name: "Omar" }).checked).toBe(true);
+  const before = calls.length;
+  write("private words");
+  await screen.findByText(ar.notUnderstood);
+  expect(calls.length).toBe(before);
+  expect(JSON.stringify(calls)).not.toContain("and Omar");
+});
+
+test("understands topics, names, and small talk without guessing", () => {
+  const [maya, omar] = CHILDREN;
+  const ask = (text: string, previous: ("homework" | "lessons")[] = []) => understand(text, CHILDREN, maya, previous);
+  const [school] = ar.vocabulary.ignored;
+  const and = ar.vocabulary.prefixes[0];
+
+  for (const text of [ar.askHomework, "What's the HOMEWORK?", ...ar.vocabulary.homework]) {
+    expect(ask(text), text).toEqual({ children: [maya], topics: ["homework"] });
+  }
+  for (const text of [ar.askLessons, "what did they study", ...ar.vocabulary.lessons]) {
+    expect(ask(text), text).toEqual({ children: [maya], topics: ["lessons"] });
+  }
+  expect(ask(`${ar.askLessons} ${ar.askHomework}`)).toEqual({ children: [maya], topics: ["lessons", "homework"] });
+  expect(ask("homework for Maya and omar")).toEqual({ children: [maya, omar], topics: ["homework"] });
+  expect(ask(`${and}Omar`, ["lessons"])).toEqual({ children: [omar], topics: ["lessons"] });
+  expect(ask("Omar")).toEqual({ reply: "notUnderstood" });
+  expect(ask(school)).toEqual({ reply: "notUnderstood" });
+  for (const word of [...ar.vocabulary.otherDays, "yesterday"]) {
+    expect(ask(`${ar.askHomework} ${word}`), word).toEqual({ reply: "onlyCurrentDay" });
+  }
+  expect(ask(ar.vocabulary.greetings[0])).toEqual({ reply: "hello" });
+  expect(ask(ar.vocabulary.thanks[0])).toEqual({ reply: "welcomeBack" });
+});

@@ -91,8 +91,10 @@ class AuthTests(MigratedDatabaseCase):
         )
         self.grants = {}
         homework = HomeworkAnswers(parent_grants=self.grants, read_assignments=lambda *args: [])
+        # Lessons carry no grants of their own here: access must come from the homework grants.
+        lessons = HomeworkAnswers(parent_grants={}, read_assignments=lambda *args: [], topic="lessons")
         linking = ReaderLinking(OAuthClient("fake-client-id", "fake-client-secret"), self.cipher, self.sessions)
-        self.app = create_app(homework=homework, reader_linking=linking, auth=self.auth)
+        self.app = create_app(homework=homework, lessons=lessons, reader_linking=linking, auth=self.auth)
         self.client = self.enterContext(TestClient(self.app, base_url="https://testserver"))
 
     # Helpers
@@ -362,6 +364,37 @@ class AuthTests(MigratedDatabaseCase):
         self.assertEqual(self.client.get("/admin/reader-accounts", headers=parent).status_code, 403)
         self.assertEqual(self.client.get("/admin/reader-accounts").status_code, 401)
         self.assertEqual(self.client.get("/admin/reader-accounts", headers=admin).json(), [])
+
+    def test_children_list_only_the_signed_in_parents_current_grants(self):
+        parent_a = self.bearer()
+        parent_b = self.bearer(sub="fake-subject-b", email=EMAIL_B, name="Fake Parent B")
+        self.grants[str(self.user_id(parent_a))] = {"fake-child-a": "fake-section-5b"}
+
+        response = self.client.get("/children", headers=parent_a)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), [{"child_id": "fake-child-a", "name": "fake-child-a"}])
+        self.assertNotIn("fake-section-5b", response.text)
+        self.assertEqual(response.headers["cache-control"], "no-store")
+        self.assertEqual(self.client.get("/children", headers=parent_b).json(), [])
+        self.assertEqual(self.client.get("/children").status_code, 401)
+
+        self.grants.clear()
+        self.assertEqual(self.client.get("/children", headers=parent_a).json(), [])
+
+    def test_lessons_follow_the_session_and_current_grants(self):
+        path = "/children/fake-child-a/lessons"
+        parent_a = self.bearer()
+        parent_b = self.bearer(sub="fake-subject-b", email=EMAIL_B, name="Fake Parent B")
+        self.grants[str(self.user_id(parent_a))] = {"fake-child-a": "fake-section-5b"}
+
+        response = self.client.get(path, headers=parent_a)
+        self.assertEqual((response.status_code, response.json()["status"]), (200, "empty"))
+        self.assertIn("No published lessons were found", response.json()["message"])
+        self.assertEqual(response.headers["cache-control"], "no-store")
+        self.assertEqual(self.client.get(path, headers=parent_b).status_code, 404)
+        self.assertEqual(self.client.get(path).status_code, 401)
+        self.grants.clear()
+        self.assertEqual(self.client.get(path, headers=parent_a).status_code, 404)
 
     def test_homework_follows_the_session_and_current_grants(self):
         parent_a = self.bearer(sub="fake-subject-a")

@@ -21,6 +21,12 @@ class ClassroomPosts:
     posts: list[ClassroomPost]
 
 
+@dataclass(frozen=True)
+class Child:
+    child_id: str
+    name: str
+
+
 def create_app(
     reader: ClassroomReader | None = None,
     *,
@@ -28,6 +34,8 @@ def create_app(
     homework: HomeworkAnswers | None = None,
     reader_linking: ReaderLinking | None = None,
     auth: Auth | None = None,
+    child_names: Mapping[str, str] | None = None,
+    lessons: HomeworkAnswers | None = None,
 ) -> FastAPI:
     app = FastAPI(title="Al Safwa School Assistant")
     bearer = HTTPBearer(auto_error=False)
@@ -62,8 +70,9 @@ def create_app(
             response.headers["Cache-Control"] = "no-store"
             return ClassroomPosts(course_id=reader.course_id, posts=posts)
 
-    def answer_for_child(children: Mapping[str, str], child_id: str, response: Response) -> HomeworkAnswer:
-        assert homework is not None
+    def answer_for_child(
+        source: HomeworkAnswers, children: Mapping[str, str], child_id: str, response: Response,
+    ) -> HomeworkAnswer:
         section_id = children.get(child_id)
         if section_id is None:
             raise HTTPException(
@@ -72,11 +81,21 @@ def create_app(
                 headers={"Cache-Control": "no-store"},
             )
         response.headers["Cache-Control"] = "no-store"
-        return homework.answer_for(section_id)
+        return source.answer_for(section_id)
 
     if homework is not None and auth is not None:
 
         # With sign-in on, the parent comes from the session. Grants are read on every request.
+        @app.get("/children")
+        def signed_in_children(
+            response: Response,
+            user: Annotated[SignedInUser, Depends(auth.current_user)],
+        ) -> list[Child]:
+            response.headers["Cache-Control"] = "no-store"
+            children = homework.parent_grants.get(str(user.user_id), {})
+            names = child_names or {}
+            return [Child(child_id, names.get(child_id, child_id)) for child_id in children]
+
         @app.get("/children/{child_id}/homework")
         def signed_in_child_homework(
             child_id: str,
@@ -84,7 +103,19 @@ def create_app(
             user: Annotated[SignedInUser, Depends(auth.current_user)],
         ) -> HomeworkAnswer:
             children = homework.parent_grants.get(str(user.user_id), {})
-            return answer_for_child(children, child_id, response)
+            return answer_for_child(homework, children, child_id, response)
+
+        if lessons is not None:
+
+            # Lessons use the same grants as homework, so access cannot differ between them.
+            @app.get("/children/{child_id}/lessons")
+            def signed_in_child_lessons(
+                child_id: str,
+                response: Response,
+                user: Annotated[SignedInUser, Depends(auth.current_user)],
+            ) -> HomeworkAnswer:
+                children = homework.parent_grants.get(str(user.user_id), {})
+                return answer_for_child(lessons, children, child_id, response)
 
     elif homework is not None:
 
@@ -102,7 +133,7 @@ def create_app(
                     detail="Homework authorization required.",
                     headers={"WWW-Authenticate": "Bearer", "Cache-Control": "no-store"},
                 )
-            return answer_for_child(children, child_id, response)
+            return answer_for_child(homework, children, child_id, response)
 
     return app
 

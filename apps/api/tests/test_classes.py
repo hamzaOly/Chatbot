@@ -9,6 +9,7 @@ from app.retention import Retention
 from app.student_list import StudentListError
 from test_admin import ORIGIN, AdminCase, workbook
 from test_families import LINA, MAYA, OMAR, OTHER, STUDENTS
+from test_names import arabic
 
 HEADINGS = ["Grade", "Section", "Subject", "Link", "Code"]
 
@@ -80,6 +81,14 @@ class ClassImportTests(ClassCase):
     def test_the_grade_and_section_may_share_a_column(self):
         reply = self.check(["5 B", "Math", link("fakema1"), "FAKEMA1"], headings=["Class", *HEADINGS[2:]])
         self.assertEqual((reply.json()["problems"], reply.json()["changes"]["added"]), ([], 1))
+
+    def test_the_section_letter_may_be_from_the_other_alphabet(self):
+        beh = arabic("b")
+        self.assertEqual(self.save(row(5, beh, "Math", "fakema1"), SCIENCE)["added"], 2)
+        # The section keeps the name that the student list gave it.
+        self.assertEqual({item["section"] for item in self.client.get("/admin/classes").json()}, {"B"})
+        self.assertEqual(self.check(MATH, row(5, beh, "Math", "fakema9")).json()["problems"],
+                         [{"row": 3, "codes": ["class_duplicate"], "same_as_row": 2}])
 
     def test_bad_rows_are_reported_without_their_content(self):
         for change, codes in (

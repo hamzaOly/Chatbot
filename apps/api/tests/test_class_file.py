@@ -33,6 +33,17 @@ class GuessTests(unittest.TestCase):
             ("Math \u0627\u0644\u062b\u0627\u0646\u064a \u0628", "", ("2", "\u0628", "Math")),
             ("Math \u0627\u0644\u062b\u0627\u0646\u064a \u0639\u0634\u0631 \u0628", "", ("12", "\u0628", "Math")),
             ("Math \u0627\u0644\u062d\u0627\u062f\u064a \u0639\u0634\u0631 \u0628", "", ("11", "\u0628", "Math")),
+            # The same words without the article: fifth, twelfth, and eleventh.
+            ("Math \u062e\u0627\u0645\u0633 \u0628", "", ("5", "\u0628", "Math")),
+            ("Math \u062b\u0627\u0646\u064a \u0639\u0634\u0631 \u0628", "", ("12", "\u0628", "Math")),
+            ("Math \u062d\u0627\u062f\u064a \u0639\u0634\u0631 \u0628", "", ("11", "\u0628", "Math")),
+            ("Math Fifth Grade B", "", ("5", "B", "Math")),
+            # The subject is in the section field only when the name has none.
+            ("First Grade A", "Social Studies", ("1", "A", "Social Studies")),
+            ("Twelfth Grade", "12 (B) Science", ("12", "B", "Science")),
+            ("Math 5 B", "Room 5", ("5", "B", "Math")),
+            # The same section in both alphabets.
+            ("Math 5 A", "\u0623", ("5", "A", "Math")),
         ):
             with self.subTest(name=ascii(name), section=section):
                 row = guess(course(name, section))
@@ -43,6 +54,8 @@ class GuessTests(unittest.TestCase):
             ("Math 5 B", "6 B", ("", "B", "Math")), ("Math 5 A", "B", ("5", "", "Math")),
             ("Math 5 B 2027", "", ("", "B", "Math")), ("Teachers room", "", ("", "", "Teachers room")),
             ("5 B", "", ("5", "B", "")), ("", "", ("", "", "")),
+            ("First Grade A", "Second Grade Math", ("", "A", "Math")), ("Fifth Grade A", "", ("5", "A", "")),
+            ("Math 5 A", "\u0628", ("5", "", "Math")),
         ):
             with self.subTest(name=name, section=section):
                 row = guess(course(name, section))
@@ -119,7 +132,28 @@ class ClassFileTests(unittest.TestCase):
         self.assertIn(".xlsx", self.run_command(self.path.with_suffix(".csv"))[1])
         self.assertEqual(self.requests, [])
 
-    def test_a_class_without_a_code_needs_attention(self):
+    def test_repeated_classes_come_first_side_by_side_and_are_marked(self):
+        other_alphabet = "Math 5 \u0623"
+        content, unclear = build_workbook([
+            course("Science 5 A"), course(other_alphabet), course("Music 5 A", code=""), course("Math 5 A"),
+            course("Math 5 B"),
+        ])
+        sheet = load_workbook(BytesIO(content)).active
+        rows = [[cell.value for cell in row] for row in sheet.iter_rows(min_row=2)]
+        self.assertEqual([row[5] for row in rows],
+                         ["Math 5 A", other_alphabet, "Music 5 A", "Science 5 A", "Math 5 B"])
+        self.assertEqual(unclear, 3)
+        marked = [[cell.fill.fgColor.rgb[-6:] == "F8CBAD" for cell in row] for row in sheet.iter_rows(min_row=2)]
+        self.assertEqual(marked, [*[[True] * 3 + [False] * 5] * 2, *[[False] * 8] * 3])
+        # The import refuses the pair, and accepts the file after one of them is deleted.
+        listed = [(number, row) for number, row in enumerate([["Heading"] * 8, *rows[:2], *rows[3:]], start=1)]
+        problem, = check_class_rows(listed).problems
+        self.assertEqual((problem.codes, problem.row, problem.same_as_row), (["class_duplicate"], 3, 2))
+        self.assertEqual(check_class_rows([listed[0], *listed[2:]]).problems, [])
+
+    def test_a_class_with_anything_missing_needs_attention(self):
+        for name in ("Math B", "Math 5", "5 B"):
+            self.assertEqual(build_workbook([course(name), course("Science 5 B")])[1], 1, name)
         content, unclear = build_workbook([course("Math 5 B", code="")])
         self.assertEqual(unclear, 1)
         self.assertEqual(load_workbook(BytesIO(content)).active["D2"].value, "https://classroom.google.com/c/FAKE")

@@ -54,7 +54,7 @@ Posts are stored as readable text, because they are published to a whole class. 
 
 ## Before the First Real Read
 
-- The class links file of the real classes is prepared and reviewed. The owner adds each teacher's name and email in the same review. The import accepts only sections that have students in the current list, so an invented list with the school's real sections is needed first.
+- The class links file of the real classes is prepared (V-47). The owner still has to review it, and adds each teacher's name and email in the same review. The import accepts only sections that have students in the current list, so an invented list with the school's real sections is needed first.
 - The published privacy policy says that Classroom content is stored on the school's server. Development runs on the owner's computer. The owner decides whether a short trial there is acceptable, and the trial's posts are deleted afterwards.
 
 ## Tests

@@ -39,6 +39,7 @@ The limit in Q1 matters because a link that works for a whole term can be forwar
 - After three failed names in a row the link locks for new accounts and new children until the administrator unlocks it. Members who already joined keep their access.
 - When two students share a full name, the administrator links the right one from the dashboard.
 - Name comparison ignores spaces, diacritics, hamza forms on alef, and a final taa marbuta written as haa. It never ignores a missing or different part.
+- A section's letter may be Latin or Arabic in the student list and in the class links file. A to E are the same sections as the first five Arabic letters.
 - Every request checks the member, the family, the term, and the child again. Removing any of them takes effect on the next request.
 
 ## Data
@@ -83,7 +84,7 @@ Start with 3.1 to 3.3, using local commands for administration. They prove the a
 
 **Result of 3.5:** on 2026-12-27 the owner approved keeping a family's progress per child, letting a family skip a subject that the administrator then sees, and checking later whether Google allows reading the class codes from the linked accounts. `app/classes.py` and migration `0004` import class links from Excel and keep the progress. The chat guides the family one subject at a time. The study plan and weekly summary offers wait for phase 4, so the last step offers today's lessons. The owner also asked for a father's name search that groups siblings and creates their family in one step. 174 API tests and 47 client tests pass (V-33, V-34). Nothing was installed. The owner later tried one class link on a computer and a phone, and it worked (V-37).
 
-**Class links from Google:** on 2026-12-27 a count-only check showed that the linked accounts can read the code of 291 of 297 active courses (V-35). `app/class_file.py` prepares the Excel file from them for the owner to review and upload (V-36). It has run only on simulated replies. A run on real classes needs approval and is useful only after the new term's classes exist, because the owner deletes a term's classes after the exams.
+**Class links from Google:** on 2026-12-27 a count-only check showed that the linked accounts can read the code of 291 of 297 active courses (V-35). `app/class_file.py` prepares the Excel file from them for the owner to review and upload (V-36). On 2026-12-28 it ran on the school's classes with the owner's approval. After three corrections, 266 of 297 rows were complete (V-46, V-47), and the owner reviews the file next. These links end when the owner deletes the term's classes after the exams, so the command runs again for the new term, with its own approval.
 
 **Live test and clearer uploads:** on 2026-12-27 the owner ran the flow with invented data: the student list, the siblings' family, a second account joining it, and the class links (V-38). Saving was hard to find, because its button appeared only after a successful check, and a file uploaded in the wrong section was reported as many wrong rows. The save buttons are now always shown, and the wrong file is named beside them (V-39). 181 API tests and 48 client tests pass. The owner then completed the guided enrollment of one child from the second account. Both subjects were saved as joined.
 

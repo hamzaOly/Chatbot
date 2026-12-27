@@ -19,7 +19,9 @@ from sqlalchemy.orm import Session, sessionmaker
 from .crypto import SecretKeyError, TokenCipher, load_cipher
 from .db import make_engine, make_session_factory
 from .models import AuditEvent, FamilyChild, Section, Student, Term
-from .names import MINIMUM_NAME_PARTS, NameIndex, is_plausible_name, load_name_index, name_parts, normalize
+from .names import (
+    MINIMUM_NAME_PARTS, NameIndex, is_plausible_name, load_name_index, name_parts, normalize, normalize_section,
+)
 
 
 GRADES = frozenset({"KG1", "KG2", *(str(number) for number in range(1, 13))})
@@ -78,7 +80,7 @@ class ListedStudent:
 
     @property
     def section_key(self) -> tuple[str, str]:
-        return self.grade, normalize(self.section)
+        return self.grade, normalize_section(self.section)
 
 
 @dataclass(frozen=True)

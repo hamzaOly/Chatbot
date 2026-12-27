@@ -120,7 +120,7 @@ Use invented names until the owner approves real student data. The Excel file is
 |---|---|
 | 1. Full name | At least four parts. Letters only, no numbers. |
 | 2. Grade | `KG1`, `KG2`, or a number from 1 to 12. |
-| 3. Section | For example `B`. |
+| 3. Section | For example `B`. The letters `A` to `E` are the same sections as the first five Arabic letters. |
 
 The headings may be in any language. Create the name lookup key once. Losing it means importing the list again:
 
@@ -145,7 +145,7 @@ Use the [dashboard](../client/README.md) after importing the student list. The `
 
 | Column | Content |
 |---|---|
-| 1. Grade, 2. Section | A section that has students in the current list. |
+| 1. Grade, 2. Section | A section that has students in the current list. Its letter may be Latin or Arabic in either file. |
 | 3. Subject | Families follow the order of the rows. |
 | 4. Invite link | Starts with `https://classroom.google.com/c/`. |
 | 5. Class code | 5 to 12 English letters and numbers. |
@@ -157,7 +157,7 @@ The email column is found by its addresses, and the column before it holds the t
 
 The file replaces the current term's class links. Families keep their progress for subjects that stay. This needs migration `0006`.
 
-The linked reader accounts can prepare this file. The command only reads from Google. Rows with an empty cell come first, and the owner completes or deletes them before the upload. The teacher columns stay empty, because the accounts have no permission to read who teaches a class. Running it on real classes needs the owner's approval:
+The linked reader accounts can prepare this file. The command only reads from Google. The rows that need the owner come first. A yellow cell is missing a value. Two orange rows are the same section and subject, and only one of them can be uploaded. The owner completes or deletes these rows and checks the others before the upload. The teacher columns stay empty, because the accounts have no permission to read who teaches a class. Running it on real classes needs the owner's approval:
 
 ```bash
 ADMIN_SETUP_KEY="$(cat ~/.config/al-safwa/admin-setup.key)" DATABASE_URL="postgresql+psycopg:///al_safwa_dev" \

@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from .auth import NO_STORE, Auth, SignedInUser
 from .families import Families
 from .models import AuditEvent, ClassInvite, ClassPost, Enrollment, FamilyChild, Section, Student, Term
-from .names import normalize
+from .names import normalize, normalize_section
 from .posts import last_due_read
 from .student_list import (
     MAX_SECTION_LENGTH, RowProblem, StudentListError, cell_text, check_rows, parse_class, parse_grade, section_order,
@@ -45,7 +45,7 @@ class ListedClass:
 
     @property
     def section_key(self) -> tuple[str, str]:
-        return self.grade, normalize(self.section)
+        return self.grade, normalize_section(self.section)
 
     @property
     def key(self) -> tuple[str, str, str]:

@@ -30,6 +30,22 @@ def normalize(text: str) -> str:
     return "".join(character for character in plain if character.isalnum())
 
 
+# The school names the same section with a Latin letter in Classroom and may use the Arabic one in its lists.
+SECTION_LETTERS = {
+    "a": "\N{ARABIC LETTER ALEF}",
+    "b": "\N{ARABIC LETTER BEH}",
+    "c": "\N{ARABIC LETTER JEEM}",
+    "d": "\N{ARABIC LETTER DAL}",
+    "e": "\N{ARABIC LETTER HEH}",
+}
+
+
+def normalize_section(text: str) -> str:
+    """One form for a section's name, whichever alphabet its letter is from."""
+    plain = normalize(text)
+    return SECTION_LETTERS.get(plain, plain)
+
+
 def name_parts(text: str) -> list[str]:
     return [part for part in text.split() if normalize(part)]
 

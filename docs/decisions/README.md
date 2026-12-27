@@ -495,6 +495,24 @@ link is the class link with the code added, as in the links Classroom shows teac
 API does not return that link itself. The owner tried one on a computer and a phone, and it
 worked (V-37). If it stops working, the class code remains the second way to join.
 
+The first run on the school's classes, on 2026-12-28, left 109 of 297 rows unclear. Counting what
+was missing, without reading the names, showed why. Many names give the grade in English words,
+such as "Fifth Grade", and have the subject in Classroom's section field. Both are now read. When
+the name and the field both have other words, the subject comes from the name, because the field
+then usually holds something else. Two classes for the same section and subject are placed side by
+side and marked, because the import refuses them and only the owner can choose one.
+
+## One section in two alphabets
+
+Most class names in the school's Classroom give the section as a Latin letter, and a few as an
+Arabic one. On 2026-12-28 the owner approved treating A to E as the first five Arabic letters, in
+the order alef, beh, jeem, dal, heh. Both imports compare sections this way. A student list with
+Arabic letters therefore matches class links with Latin ones, and the same class in both alphabets
+counts as a repetition. The app keeps showing the letter that the student list gave first.
+
+Changing the letters in the prepared file was rejected, because the student list could still use the
+other alphabet. Letters after E are not translated, because no class at the school has one.
+
 ## Stored Classroom posts, mapped by the class links
 
 On 2026-12-27 the owner confirmed that lessons and homework come from Classroom every day, are

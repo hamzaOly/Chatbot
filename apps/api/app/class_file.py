@@ -8,6 +8,7 @@ import os
 import re
 import time
 import unicodedata
+from collections import Counter
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from io import BytesIO
@@ -22,7 +23,7 @@ from openpyxl.styles import Font, PatternFill
 from .classes import CODE
 from .crypto import Secret, SecretKeyError
 from .google_oauth import OAuthError
-from .names import normalize
+from .names import normalize, normalize_section
 from .reader_accounts import ReconnectRequired, reader_linking_from_environment
 from .student_list import GRADES, parse_grade, section_order
 from .sync_measure import ACCOUNT_NUMBERS, BASE_URL, ClassroomApi, ReadFailed, RequestStats
@@ -35,24 +36,31 @@ HEADINGS = (
 )
 WIDTHS = (8, 10, 28, 60, 14, 50, 28, 34)
 UNCLEAR = PatternFill("solid", fgColor="FFF2B3")
+REPEATED = PatternFill("solid", fgColor="F8CBAD")
 
 # Normalized Arabic words, as code points because repository files are in English.
-# The ordinals first to tenth, as in "the fifth grade".
+# Grades in words, as in "the fifth grade": first to twelfth, and first to tenth without the Arabic article.
 ORDINALS = {
-    word: str(number) for number, word in enumerate((
-        "\u0627\u0644\u0627\u0648\u0644",
-        "\u0627\u0644\u062b\u0627\u0646\u064a",
-        "\u0627\u0644\u062b\u0627\u0644\u062b",
-        "\u0627\u0644\u0631\u0627\u0628\u0639",
-        "\u0627\u0644\u062e\u0627\u0645\u0633",
-        "\u0627\u0644\u0633\u0627\u062f\u0633",
-        "\u0627\u0644\u0633\u0627\u0628\u0639",
-        "\u0627\u0644\u062b\u0627\u0645\u0646",
-        "\u0627\u0644\u062a\u0627\u0633\u0639",
-        "\u0627\u0644\u0639\u0627\u0634\u0631",
-    ), start=1)
+    word: str(number)
+    for words in (
+        ("first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth", "eleventh",
+         "twelfth"),
+        (
+            "\u0627\u0648\u0644",
+            "\u062b\u0627\u0646\u064a",
+            "\u062b\u0627\u0644\u062b",
+            "\u0631\u0627\u0628\u0639",
+            "\u062e\u0627\u0645\u0633",
+            "\u0633\u0627\u062f\u0633",
+            "\u0633\u0627\u0628\u0639",
+            "\u062b\u0627\u0645\u0646",
+            "\u062a\u0627\u0633\u0639",
+            "\u0639\u0627\u0634\u0631",
+        ),
+    )
+    for number, word in enumerate(words, start=1)
 }
-ELEVENTH, TEN = "\u0627\u0644\u062d\u0627\u062f\u064a", "\u0639\u0634\u0631"
+ARTICLE, ELEVENTH, TEN = "\u0627\u0644", "\u062d\u0627\u062f\u064a", "\u0639\u0634\u0631"
 # The words grade, section, and subject, in the forms used in class names.
 LABELS = frozenset({
     "grade", "class", "section",
@@ -89,6 +97,10 @@ class ClassRow:
     def complete(self) -> bool:
         return bool(self.grade and self.section and self.subject)
 
+    @property
+    def key(self) -> tuple[str, str, str]:
+        return self.grade, normalize_section(self.section), normalize(self.subject)
+
 
 def _tokens(text: str) -> list[str]:
     text = unicodedata.normalize("NFKC", text)
@@ -104,31 +116,35 @@ def _read_name(text: str) -> tuple[set[str], dict[str, str], list[str]]:
     while index < len(tokens):
         token = tokens[index]
         plain = normalize(token)
+        ordinal = plain.removeprefix(ARTICLE)
         following = normalize(tokens[index + 1]) if index + 1 < len(tokens) else ""
         index += 1
-        if following == TEN and (plain == ELEVENTH or ORDINALS.get(plain) == "2"):
-            grades.add("11" if plain == ELEVENTH else "12")
+        if following == TEN and (ordinal == ELEVENTH or ORDINALS.get(ordinal) == "2"):
+            grades.add("11" if ordinal == ELEVENTH else "12")
             index += 1
-        elif plain in ORDINALS:
-            grades.add(ORDINALS[plain])
+        elif ordinal in ORDINALS:
+            grades.add(ORDINALS[ordinal])
         elif plain.isdecimal() or plain.upper() in GRADES:
             grades.add(parse_grade(token) or "unknown")
         elif len(plain) == 1:
-            sections.setdefault(plain, token)
+            sections.setdefault(normalize_section(plain), token)
         elif plain not in LABELS:
             words.append(token)
     return grades, sections, words
 
 
 def guess(course: Course) -> ClassRow:
-    """Use a grade or section only when the class name and section field agree on one."""
+    """Use a grade or section only when the class name and section field agree on one.
+
+    The subject comes from the class name, or from the section field when the name has none.
+    """
     grades, sections, words = _read_name(course.name)
-    more_grades, more_sections, _ = _read_name(course.section)
+    more_grades, more_sections, more_words = _read_name(course.section)
     grades |= more_grades
     sections = more_sections | sections
     grade = next(iter(grades)) if len(grades) == 1 and grades <= GRADES else ""
     section = next(iter(sections.values())) if len(sections) == 1 else ""
-    return ClassRow(grade, section, " ".join(words))
+    return ClassRow(grade, section, " ".join(words or more_words))
 
 
 def read_courses(
@@ -165,12 +181,13 @@ def invite_link(course: Course) -> str:
 def build_workbook(courses: Sequence[Course]) -> tuple[bytes, int]:
     """The review file, with rows that need attention first, and the number of those rows."""
     rows = [(guess(course), course) for course in courses]
+    found = Counter(row.key for row, _ in rows if row.complete)
 
     def ready(row: tuple[ClassRow, Course]) -> bool:
-        return row[0].complete and bool(CODE.fullmatch(row[1].code)) and bool(row[1].link)
+        # The import refuses two classes for the same section and subject, so the owner chooses one.
+        return found[row[0].key] == 1 and bool(CODE.fullmatch(row[1].code)) and bool(row[1].link)
 
-    rows.sort(key=lambda row: (
-        ready(row), section_order((row[0].grade, normalize(row[0].section))), normalize(row[0].subject), row[1].name))
+    rows.sort(key=lambda row: (ready(row), section_order(row[0].key[:2]), row[0].key[2], row[1].name))
     book = Workbook()
     sheet = book.active
     sheet.append(HEADINGS)
@@ -188,6 +205,8 @@ def build_workbook(courses: Sequence[Course]) -> tuple[bytes, int]:
                 cell.data_type = "s"  # A class name that starts with = stays text, not a formula.
             else:
                 cell.fill = UNCLEAR
+            if column <= 3 and found[row.key] > 1:
+                cell.fill = REPEATED
     output = BytesIO()
     book.save(output)
     return output.getvalue(), sum(not ready(row) for row in rows)

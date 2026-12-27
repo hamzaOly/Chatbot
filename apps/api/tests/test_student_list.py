@@ -13,7 +13,8 @@ from app.crypto import TokenCipher
 from app.models import AuditEvent, Family, FamilyChild, Section, Student, Term
 from app.names import NameIndex
 from app.student_list import (
-    ListedStudent, StudentListError, StudentLists, check_rows, main, parse_class, parse_grade, read_file, read_rows,
+    ListedStudent, StudentListError, StudentLists, check_rows, count_sections, main, parse_class, parse_grade,
+    read_file, read_rows,
 )
 from db_support import MigratedDatabaseCase
 from test_names import arabic
@@ -82,6 +83,12 @@ class CheckTests(WorkbookCase):
                          [["two_sections"], ["class_invalid"], ["class_invalid"], ["class_invalid"]])
         with self.assertRaisesRegex(StudentListError, "headings"):
             self.check([MAYA, "KG2 B"], headings=None)
+
+    def test_a_section_is_the_same_in_both_alphabets(self):
+        checked = self.check([MAYA, 5, "A"], [OMAR, 5, arabic("A")], [LINA, 5, "B"], [MAYA, 5, arabic("A")])
+        self.assertEqual([(item.row, item.codes, item.same_as_row) for item in checked.problems],
+                         [(5, ["duplicate"], 2)])
+        self.assertEqual([item.students for item in count_sections(checked.students)], [2, 1])
 
     def test_class_cells(self):
         for value, expected in (("KG 2 B", ("KG2", "B")), ("  12   A1 ", ("12", "A1")), ("13 B", "class_invalid"),
@@ -176,6 +183,13 @@ class ImportTests(WorkbookCase, MigratedDatabaseCase):
         with self.sessions() as session:
             self.assertEqual(session.scalars(select(FamilyChild.student_id)).all(), [before[first]])
             self.assertEqual(len(session.scalars(select(Section)).all()), 2)
+
+    def test_a_list_in_the_other_alphabet_keeps_the_sections(self):
+        self.run_command("import", self.write([MAYA, 5, "B"], [OMAR, 5, "A"]))
+        code, output = self.run_command("import", self.write([MAYA, 5, arabic("b")], [OMAR, 5, arabic("A")]))
+        self.assertEqual(code, 0)
+        self.assertIn("Added 0, moved 0, unchanged 2, removed 0", output)
+        self.assertEqual(self.stored(), [(MAYA, "5", "B"), (OMAR, "5", "A")])
 
     def test_a_shared_name_never_transfers_a_family_to_another_student(self):
         self.run_command("import", self.write([MAYA, 5, "A"], [MAYA, 5, "B"]))

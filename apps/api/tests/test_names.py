@@ -1,7 +1,7 @@
 import unittest
 
 from app.crypto import SecretKeyError
-from app.names import NameIndex, father_names, is_plausible_name, name_parts, normalize
+from app.names import NameIndex, father_names, is_plausible_name, name_parts, normalize, normalize_section
 
 LETTERS = {
     "a": "ALEF", "A": "ALEF WITH HAMZA ABOVE", "I": "ALEF WITH HAMZA BELOW", "~": "ALEF WITH MADDA ABOVE",
@@ -51,6 +51,14 @@ class NameTests(unittest.TestCase):
         self.assertTrue(is_plausible_name("Maya Al-Fake"))
         for text in ("Maya 0790000000", "Maya <b>", "=Maya", "maya@example.test"):
             self.assertFalse(is_plausible_name(text), text)
+
+    def test_a_section_letter_is_the_same_in_both_alphabets(self):
+        for latin, letter in zip("ABCDE", "Abjdh", strict=True):
+            with self.subTest(latin):
+                self.assertEqual(normalize_section(f" {latin.lower()} "), normalize_section(arabic(letter)))
+        self.assertEqual(len({normalize_section(letter) for letter in "ABCDEFG"}), 7)
+        # Only a section's single letter is translated. Longer names and people's names keep theirs.
+        self.assertEqual((normalize_section("Bee"), normalize("B")), ("bee", "b"))
 
     def test_father_names_keep_two_word_names_together(self):
         for name, expected in (

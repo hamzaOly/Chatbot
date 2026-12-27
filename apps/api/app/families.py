@@ -4,7 +4,7 @@ import argparse
 import hashlib
 import os
 import secrets
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from sys import stdout
@@ -175,6 +175,30 @@ class Families:
         self._audit(session, user_id, "lock_family", family.id)
         return Invitation("locked", state.children, state.seats_left)
 
+    # Access
+
+    def children_of(self, user_id: int) -> list[Student]:
+        """The user's confirmed children in the running term. Read again on every request."""
+        with self.sessions() as session:
+            return list(session.scalars(
+                select(Student)
+                .join(FamilyChild, FamilyChild.student_id == Student.id)
+                .join(Family, Family.id == FamilyChild.family_id)
+                .join(FamilyMember, FamilyMember.family_id == Family.id)
+                .join(Term, Term.id == Family.term_id)
+                .where(
+                    FamilyMember.user_id == user_id, Student.term_id == Family.term_id, Term.is_current,
+                    Term.ends_on >= self.clock().astimezone(AMMAN).date(),
+                )
+                .order_by(FamilyChild.created_at, Student.id)
+            ))
+
+    def child_names(self, user_id: int) -> dict[str, str]:
+        return {
+            str(student.id): self.cipher.decrypt(student.encrypted_name).value
+            for student in self.children_of(user_id)
+        }
+
     # Administration
 
     def _audit(self, session: Session, actor_id: int | None, action: str, family_id: int, **details) -> None:
@@ -318,6 +342,28 @@ class Families:
                     f"{'' if term.is_current else '  earlier term'}  [{emails}]"
                 )
         return lines
+
+
+@dataclass(frozen=True)
+class FamilyGrants(Mapping[str, Mapping[str, str]]):
+    """Child ID to section ID for each user, read from the family records on every lookup."""
+
+    families: Families
+
+    def __getitem__(self, user_id: str) -> Mapping[str, str]:
+        children = {str(student.id): str(student.section_id) for student in self.families.children_of(int(user_id))}
+        if not children:
+            raise KeyError(user_id)
+        return children
+
+    def __iter__(self) -> Iterator[str]:
+        raise TypeError("Family grants are looked up for one user at a time.")
+
+    def __len__(self) -> int:
+        raise TypeError("Family grants are looked up for one user at a time.")
+
+    def __bool__(self) -> bool:
+        return True
 
 
 class InvitationRequest(BaseModel):

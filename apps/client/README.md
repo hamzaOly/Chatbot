@@ -16,7 +16,7 @@ The React chat for parents. Arabic is the default language, and English is one c
 | [src/locales/](src/locales/) | Interface text and recognized words. `ar.json` is the only repository file that contains Arabic. |
 | [src/App.test.tsx](src/App.test.tsx), [src/Invitation.test.tsx](src/Invitation.test.tsx) | Tests with simulated server and Google replies. |
 
-The chat answers two questions: what a child studied, and what the homework is. It has no language model. Keyword rules read typed text inside the browser, and the text is never sent to the server. Names are matched as they are written in the child list. Answers are built from the status and date that the server returns.
+The chat answers two questions: what a child studied, and what the homework is. It has no language model. Keyword rules read typed text inside the browser, and the text is never sent to the server. A child is found by full name or first name, and a name alone selects the child and asks for the topic. Answers are built from the status and date that the server returns.
 
 ## Build and Test
 
@@ -31,7 +31,9 @@ npm run build
 
 ## Run Locally
 
-This uses real Google sign-in with three synthetic children: Maya with a lesson and homework, Omar with a lesson and no homework, and Lina whose checks fail. Every signed-in user sees the same three, so use it only on your own machine. Build the client first, then run from `apps/api`:
+This uses real Google sign-in and the families in the local database, with synthetic posts. Import a list of invented students and [create a family link](../api/README.md#manage-family-links) first. An account without a family sees no children. Sections take turns between three synthetic results: homework and a lesson, a lesson without homework, and a check that fails.
+
+Build the client first, then run from `apps/api`:
 
 ```bash
 venv_dir="$(realpath ../../.venv)"
@@ -40,7 +42,5 @@ SIGNIN_CLIENT_ID="$(cat ~/.config/al-safwa/signin-client-id)" \
   "$venv_dir/bin/python" -m uvicorn app.client_demo:app_from_environment --factory \
   --host 127.0.0.1 --port 8000 --no-access-log
 ```
-
-A family link from `app.families create` also opens here and confirms children from the imported list. Until milestone 3.3 the chat still answers about the three synthetic children, not the confirmed ones.
 
 Open <http://localhost:8000/>, not `127.0.0.1`, because Google accepts only the listed origin.

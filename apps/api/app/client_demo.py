@@ -1,6 +1,7 @@
-"""Opt-in local app that serves the built web client with real sign-in and synthetic homework and lessons."""
+"""Opt-in local app that serves the built web client with real sign-in and families, and synthetic posts."""
 
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable
+from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 
@@ -16,8 +17,8 @@ from .main import create_app
 
 
 CLIENT_BUILD = Path(__file__).resolve().parents[2] / "client" / "dist"
-DEMO_CHILDREN = {"maya": "cedar", "omar": "olive", "lina": "palm"}
-DEMO_NAMES = {"maya": "Maya", "omar": "Omar", "lina": "Lina"}
+# Imported sections take turns between the three synthetic sections, by section ID.
+DEMO_SECTIONS = ("cedar", "olive", "palm")
 
 
 DEMO_LESSONS = {
@@ -33,29 +34,25 @@ def read_demo_lessons(section_id: str, start: datetime, end: datetime) -> list[H
     return [HomeworkAssignment(section_id, title, link, start)]
 
 
-class EveryUserGetsDemoChildren(Mapping[str, Mapping[str, str]]):
-    """Grants the three synthetic children to any signed-in user. For this local demo only."""
-
-    def __getitem__(self, user_id: str) -> Mapping[str, str]:
-        return DEMO_CHILDREN
-
-    def __iter__(self) -> Iterator[str]:
-        return iter(())
-
-    def __len__(self) -> int:
-        return 0
+DemoReader = Callable[[str, datetime, datetime], list[HomeworkAssignment]]
 
 
-def create_client_demo(
-    auth: Auth, build: Path = CLIENT_BUILD, families: Families | None = None,
-) -> FastAPI:
+def for_imported_sections(read: DemoReader) -> DemoReader:
+    """Answer for a real section ID with the posts of a synthetic section."""
+    def read_section(section_id: str, start: datetime, end: datetime) -> list[HomeworkAssignment]:
+        demo = DEMO_SECTIONS[(int(section_id) - 1) % len(DEMO_SECTIONS)]
+        return [replace(item, section_id=section_id) for item in read(demo, start, end)]
+
+    return read_section
+
+
+def create_client_demo(auth: Auth, families: Families, build: Path = CLIENT_BUILD) -> FastAPI:
     if not (build / "index.html").is_file():
         raise RuntimeError("The web client is not built. Run npm run build in apps/client first.")
-    grants = EveryUserGetsDemoChildren()
     app = create_app(
-        homework=HomeworkAnswers(grants, read_demo_assignments),
-        lessons=HomeworkAnswers(grants, read_demo_lessons, topic="lessons"),
-        auth=auth, child_names=DEMO_NAMES, families=families,
+        homework=HomeworkAnswers({}, for_imported_sections(read_demo_assignments)),
+        lessons=HomeworkAnswers({}, for_imported_sections(read_demo_lessons), topic="lessons"),
+        auth=auth, families=families,
     )
 
     @app.get("/client-config")
@@ -84,4 +81,4 @@ def app_from_environment() -> FastAPI:
     auth = auth_from_environment()
     if auth is None:
         raise RuntimeError("Set SIGNIN_CLIENT_ID to run the web client demo.")
-    return create_client_demo(auth, families=families_for(auth))
+    return create_client_demo(auth, families_for(auth))

@@ -11,6 +11,7 @@ from sqlalchemy import select
 from app.auth import Auth
 from app.crypto import TokenCipher
 from app.families import Families, FamilyError, main
+from app.homework import HomeworkAnswers
 from app.main import create_app
 from app.models import AppUser, AuditEvent, Family, FamilyChild, FamilyMember, UserSession
 from app.names import NameIndex
@@ -212,13 +213,64 @@ class RouteTests(FamilyCase):
     def setUp(self):
         super().setUp()
         self.auth = Auth("fake-client", None, self.cipher, self.sessions, clock=lambda: self.now)
-        app = create_app(auth=self.auth, families=self.families)
+        # These synthetic grants must have no effect: the family records decide.
+        ignored = {"1": {"999": "999"}}
+        app = create_app(
+            auth=self.auth, families=self.families,
+            homework=HomeworkAnswers(ignored, lambda *args: []),
+            lessons=HomeworkAnswers(ignored, lambda *args: [], topic="lessons"),
+        )
         self.client = self.enterContext(TestClient(app, base_url="https://testserver"))
         with self.sessions.begin() as session:
-            session.add(UserSession(
-                token_hash=hashlib.sha256(b"fake-session").hexdigest(), user_id=1, client="web",
-                signed_in_at=self.now, expires_at=self.now + timedelta(days=120),
-            ))
+            session.add_all(
+                UserSession(
+                    token_hash=hashlib.sha256(token.encode()).hexdigest(), user_id=user_id, client="web",
+                    signed_in_at=self.now, expires_at=self.now + timedelta(days=120),
+                )
+                for user_id, token in enumerate(("fake-session", "session-2", "session-3"), 1)
+            )
+
+    def get(self, path, user_id=1):
+        token = "fake-session" if user_id == 1 else f"session-{user_id}"
+        return self.client.get(path, headers={"Authorization": f"Bearer {token}"})
+
+    def test_the_family_shares_its_children_and_no_other_family_reaches_them(self):
+        link = self.families.create(2)
+        for name in (MAYA, OMAR):
+            self.submit(link.token, 1, name)
+        self.submit(link.token, 2, MAYA)
+        self.submit(self.families.create(1).token, 3, OTHER)
+
+        children = self.get("/children").json()
+        self.assertEqual([child["name"] for child in children], [MAYA, OMAR])
+        self.assertEqual(self.get("/children", 2).json(), children)
+        self.assertEqual([child["name"] for child in self.get("/children", 3).json()], [OTHER])
+        for child in children:
+            for topic in ("homework", "lessons"):
+                path = f"/children/{child['child_id']}/{topic}"
+                self.assertEqual([self.get(path, user).status_code for user in (1, 2, 3)], [200, 200, 404])
+        self.assertEqual(self.get("/children/999/homework").status_code, 404)
+
+    def test_removal_and_the_end_of_the_term_stop_access_on_the_next_request(self):
+        link = self.families.create(1)
+        for user_id in (1, 2):
+            self.submit(link.token, user_id, MAYA)
+        path = f"/children/{self.get('/children').json()[0]['child_id']}/homework"
+        self.families.remove_member(link.family_id, 2)
+        self.assertEqual((self.get("/children", 2).json(), self.get(path, 2).status_code), ([], 404))
+
+        # A lock stops new names only.
+        for _ in range(3):
+            self.submit(link.token, 1, "Nobody Has This Name")
+        self.submit(link.token, 3, OTHER)
+        self.assertEqual(self.get(path).status_code, 200)
+        self.now = datetime(2027, 6, 15, 21, 0, tzinfo=UTC)
+        self.assertEqual((self.get("/children").json(), self.get(path).status_code), ([], 404))
+
+    def test_a_student_dropped_from_the_list_disappears(self):
+        self.submit(self.families.create(1).token, 1, MAYA)
+        self.load([student for student in STUDENTS if student.name != MAYA])
+        self.assertEqual(self.get("/children").json(), [])
 
     def test_routes_need_a_session_and_the_assistants_origin(self):
         token = self.families.create(1).token

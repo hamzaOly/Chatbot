@@ -15,7 +15,7 @@
   "signOutFailed": "Sign-out did not complete, so you are still signed in. Please try again.",
   "chatLabel": "Conversation",
   "greeting": "Hello! Ask me what your child studied or what the homework is.",
-  "noChildren": "No children are linked to your account yet. Please contact the school.",
+  "noChildren": "No children are linked to your account yet. Open your family's link from the school, or contact the school to get one.",
   "chooseChild": "Child",
   "childUnavailable": "{name} is no longer linked to your account. Please contact the school.",
   "publishedOn": "Published {date}",
@@ -52,6 +52,7 @@
   "inviteSeatsFull": "This link has no free place for another child. Please contact the school to add one.",
   "inviteInvalid": "This link does not work or has ended. Please ask the school for a new link.",
   "continueToChat": "Continue to the chat",
+  "whichTopic": "Okay! Do you want to know what they studied today, or what the homework is?",
   "vocabulary": {
     "homework": [
       "homework",
@@ -87,6 +88,7 @@
       "thank"
     ],
     "prefixes": [],
-    "letters": {}
+    "letters": {},
+    "compoundNames": []
   }
 }

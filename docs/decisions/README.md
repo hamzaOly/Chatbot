@@ -393,3 +393,13 @@ Otherwise a member could repeat a confirmed name and keep guessing others.
 Administration uses a local command until the dashboard in 3.4. Moving families to a new
 term is a separate command that the administrator runs after importing the list, because an
 automatic move during the import could act on a list that still needs corrections.
+
+## Family records as the only source of access
+
+When family records are available, `create_app` takes every child's section from them and
+ignores any other grants. A session holds no grants, so a removed member, a dropped student,
+or an ended term takes effect on the next request. Copying grants into the session was
+rejected, because access would then last until the session was refreshed.
+
+The server returns full names, and the client shows first names. Some first names have two
+words, so the client keeps a short list of their first words in `ar.json`.

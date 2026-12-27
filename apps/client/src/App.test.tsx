@@ -5,7 +5,7 @@ import { safeLink } from "./Chat";
 import { formatDate, translate, type TextKey } from "./i18n";
 import ar from "./locales/ar.json";
 import en from "./locales/en.json";
-import { understand } from "./understand";
+import { firstName, understand } from "./understand";
 
 type Reply = { status?: number; body?: unknown } | Error;
 let replies: Record<string, Reply>;
@@ -227,11 +227,45 @@ test("understands topics, names, and small talk without guessing", () => {
   expect(ask(`${ar.askLessons} ${ar.askHomework}`)).toEqual({ children: [maya], topics: ["lessons", "homework"] });
   expect(ask("homework for Maya and omar")).toEqual({ children: [maya, omar], topics: ["homework"] });
   expect(ask(`${and}Omar`, ["lessons"])).toEqual({ children: [omar], topics: ["lessons"] });
-  expect(ask("Omar")).toEqual({ reply: "notUnderstood" });
+  expect(ask("Omar")).toEqual({ reply: "whichTopic", child: omar });
   expect(ask(school)).toEqual({ reply: "notUnderstood" });
   for (const word of [...ar.vocabulary.otherDays, "yesterday"]) {
     expect(ask(`${ar.askHomework} ${word}`), word).toEqual({ reply: "onlyCurrentDay" });
   }
   expect(ask(ar.vocabulary.greetings[0])).toEqual({ reply: "hello" });
   expect(ask(ar.vocabulary.thanks[0])).toEqual({ reply: "welcomeBack" });
+});
+
+test("full names, repeated family names, and two-word first names find the right child", () => {
+  const [servant] = ar.vocabulary.compoundNames;
+  const maya = { child_id: "1", name: "Maya Sami Omar Fakename" };
+  const omar = { child_id: "2", name: "Omar Sami Omar Fakename" };
+  const compound = { child_id: "3", name: `${servant} Fake Sami Omar` };
+  const other = { child_id: "4", name: `${servant} Other Sami Omar` };
+  const family = [maya, omar, compound, other];
+  const named = (text: string) => {
+    const meaning = understand(`homework ${text}`, family, maya, []);
+    return "children" in meaning ? meaning.children : [];
+  };
+  expect(named("omar")).toEqual([omar]);
+  expect(named("Maya Sami Omar Fakename")).toEqual([maya]);
+  expect(named(`${servant}Fake`)).toEqual([compound]);
+  expect(named(`${servant} other`)).toEqual([other]);
+  expect(firstName(compound.name)).toBe(`${servant} Fake`);
+  expect(firstName(maya.name)).toBe("Maya");
+});
+
+test("shows first names, and a name alone selects the child and asks for the topic", async () => {
+  signedIn();
+  replies["GET /children"] = {
+    body: [{ child_id: "maya", name: "Maya Sami Fake Name" }, { child_id: "omar", name: "Omar Sami Fake Name" }],
+  };
+  replies["GET /children/omar/homework"] = homework("empty");
+  render(<App />);
+  await askButton();
+  write("Omar Sami Fake Name");
+  await screen.findByText(ar.whichTopic);
+  expect(screen.getByRole<HTMLInputElement>("radio", { name: "Omar" }).checked).toBe(true);
+  write("homework");
+  await screen.findByText(translate("ar", "emptyHomework", { name: "Omar", date: formatDate("ar", DAY) }));
 });

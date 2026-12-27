@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api, ApiError, type Child, type Topic, type TopicAnswer } from "./api";
 import { formatDate, type Language, type TextKey } from "./i18n";
-import { understand, type SmallTalk } from "./understand";
+import { firstName, understand, type SmallTalk } from "./understand";
 
 type Result = TopicAnswer | "connectionError" | "childUnavailable";
 type Reply = SmallTalk | { child: Child; topic: Topic; result: Result | null };
@@ -26,6 +26,12 @@ const TOPIC_TEXT = {
     found: "foundLessons", empty: "emptyLessons", unverified: "unverifiedLessons",
   },
 } as const satisfies Record<Topic, Record<string, TextKey>>;
+
+/** First names are enough inside a family, unless two children share one. */
+function shortName(child: Child, children: Child[]) {
+  const first = firstName(child.name);
+  return children.some((other) => other !== child && firstName(other.name) === first) ? child.name : first;
+}
 
 /** Accept only web addresses and paths on this site. */
 export function safeLink(link: string): string | undefined {
@@ -78,6 +84,7 @@ export function Chat({ children, language, t, onSessionEnded }: Props) {
     setDraft("");
     const meaning = understand(text, children, child, topics);
     if ("reply" in meaning) {
+      if (meaning.child) setSelected(meaning.child.child_id);
       setTurns((current) => [...current, { id: current.length, question: text, replies: [meaning.reply] }]);
     } else {
       void ask(text, meaning.children, meaning.topics);
@@ -86,7 +93,8 @@ export function Chat({ children, language, t, onSessionEnded }: Props) {
 
   function answer(reply: Reply) {
     if (typeof reply === "string") return <p>{t(reply)}</p>;
-    const { child: { name }, topic, result } = reply;
+    const { topic, result } = reply;
+    const name = shortName(reply.child, children);
     if (result === null) return <p>{t("checking")}</p>;
     if (typeof result === "string") return <p>{t(result, { name })}</p>;
     const date = formatDate(language, result.summary_date);
@@ -111,7 +119,7 @@ export function Chat({ children, language, t, onSessionEnded }: Props) {
 
   function questionText(question: Question) {
     if (typeof question === "string") return question;
-    return t(TOPIC_TEXT[question.topic].question, { name: question.child.name });
+    return t(TOPIC_TEXT[question.topic].question, { name: shortName(question.child, children) });
   }
 
   return (
@@ -138,7 +146,7 @@ export function Chat({ children, language, t, onSessionEnded }: Props) {
                   type="radio" name="child" value={item.child_id}
                   checked={item.child_id === selected} onChange={() => setSelected(item.child_id)}
                 />
-                <span dir="auto">{item.name}</span>
+                <span dir="auto">{shortName(item, children)}</span>
               </label>
             ))}
           </fieldset>

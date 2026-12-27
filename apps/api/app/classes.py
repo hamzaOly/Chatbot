@@ -18,7 +18,7 @@ from .families import Families
 from .models import AuditEvent, ClassInvite, Enrollment, FamilyChild, Section, Student, Term
 from .names import normalize
 from .student_list import (
-    MAX_SECTION_LENGTH, RowProblem, StudentListError, cell_text, parse_class, parse_grade, section_order,
+    MAX_SECTION_LENGTH, RowProblem, StudentListError, cell_text, check_rows, parse_class, parse_grade, section_order,
 )
 
 
@@ -93,6 +93,14 @@ def _link_problem(link: str, code: str) -> str | None:
     return "code_mismatch" if in_link and in_link[0].lower() != code else None
 
 
+def _is_student_list(rows: list[tuple[int, list[Any]]]) -> bool:
+    """The student list check accepts at least one of the rows."""
+    try:
+        return bool(check_rows(rows).students)
+    except StudentListError:
+        return False
+
+
 def check_class_rows(rows: list[tuple[int, list[Any]]]) -> CheckedClasses:
     """Check every row under one heading row.
 
@@ -100,6 +108,8 @@ def check_class_rows(rows: list[tuple[int, list[Any]]]) -> CheckedClasses:
     section may share the first column. With five columns, a sixth may hold the original class
     name as a reminder. It is not read further or stored.
     """
+    if _is_student_list(rows):
+        raise StudentListError("student_list_file", "This is a student list, not a class links file.")
     combined = not any(cell_text(value) for _, row in rows for value in row[4:])
     width = 4 if combined else 5
     heading = [cell_text(value) for value in [*rows[0][1], *[None] * width][:width]]

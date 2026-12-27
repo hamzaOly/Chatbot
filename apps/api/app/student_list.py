@@ -28,6 +28,7 @@ MAX_UNPACKED_BYTES = 60 * 1024 * 1024
 MAX_ROWS = 5000
 MAX_NAME_LENGTH = 200
 MAX_SECTION_LENGTH = 20
+CLASSROOM_URL = "https://classroom.google.com/"
 
 
 class StudentListError(Exception):
@@ -184,6 +185,8 @@ def check_rows(rows: list[tuple[int, list[Any]]]) -> CheckedList:
     The columns are full name, grade, and section, or full name and one class column that
     holds the grade and the section together.
     """
+    if any(cell_text(value).startswith(CLASSROOM_URL) for _, row in rows for value in row):
+        raise StudentListError("class_links_file", "This is a class links file, not a student list.")
     two_columns = not any(cell_text(value) for _, row in rows for value in row[2:])
     heading = [*rows[0][1], None, None][:2 if two_columns else 3]
     is_data = isinstance(parse_class(heading[1]), tuple) or parse_grade(heading[1])

@@ -41,7 +41,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const called = (key: string) => calls.find((call) => call.key === key);
 const refused = (code: string) => new Response(JSON.stringify({ detail: { code } }), { status: 409 });
-const button = (name: string) => screen.getByRole("button", { name });
+const button = (name: string) => screen.getByRole<HTMLButtonElement>("button", { name });
 
 async function chooseFile() {
   const file = new File(["fake"], "list.xlsx");
@@ -70,6 +70,9 @@ test("only an administrator sees the dashboard, and can switch to the chat", asy
 test("the list is saved only after the changes are shown and confirmed", async () => {
   replies["POST /admin/students/check"] = { problems: [], sections: TERM.sections, shared_names: 1, changes: CHANGES };
   render(<App />);
+  await screen.findByLabelText(ar.adminFile);
+  expect(button(ar.adminImport).disabled).toBe(true);
+  expect(screen.getAllByText(ar.adminCheckFirst)).toHaveLength(2);
   const file = await chooseFile();
   await screen.findByText(translate("ar", "adminRemovedFamilies", { count: "1" }));
   screen.getByText(translate("ar", "adminChanges", { added: "2", moved: "1", unchanged: "3", removed: "1" }));
@@ -81,7 +84,7 @@ test("the list is saved only after the changes are shown and confirmed", async (
   expect(saved.key).toBe(
     "POST /admin/students/import?added=2&moved=1&unchanged=3&removed=1&removed_from_families=1");
   expect(saved.body).toBe(file);
-  expect(screen.queryByRole("button", { name: ar.adminImport })).toBeNull();
+  expect(button(ar.adminImport).disabled).toBe(true);
 });
 
 test("problem rows are listed in Arabic and cannot be saved", async () => {
@@ -97,8 +100,26 @@ test("problem rows are listed in Arabic and cannot be saved", async () => {
   await screen.findByText(line(ar.row_name_short, "2", "\u20663-4\u2069"));
   screen.getByText(line(ar.row_grade_invalid, "1", "3"));
   screen.getByText(line(ar.row_duplicate, "1", "9"));
+  screen.getByText(ar.adminProblems);
   expect(rowRanges([2, 3, 4, 8, 10, 11])).toBe("\u20662-4\u2069, 8, \u206610-11\u2069");
-  expect(screen.queryByRole("button", { name: ar.adminImport })).toBeNull();
+  expect(button(ar.adminImport).disabled).toBe(true);
+});
+
+test("a file uploaded in the wrong section says where it belongs, and cannot be saved", async () => {
+  replies["POST /admin/students/check"] = refused("class_links_file");
+  replies["POST /admin/classes/check"] = refused("student_list_file");
+  render(<App />);
+  // The reason is beside the button of the same section, and replaces the hint to check the file.
+  const section = (name: string) => within(button(name).closest("section")!);
+  const file = await chooseFile();
+  await section(ar.adminImport).findByText(ar.error_class_links_file);
+  expect(section(ar.adminImport).queryByText(ar.adminCheckFirst)).toBeNull();
+  expect(button(ar.adminImport).disabled).toBe(true);
+  await waitFor(() => expect(screen.getByRole("main").getAttribute("aria-busy")).toBe("false"));
+  fireEvent.change(screen.getByLabelText(ar.adminClassFile), { target: { files: [file] } });
+  fireEvent.click(button(ar.adminCheckClasses));
+  await section(ar.adminSaveClasses).findByText(ar.error_student_list_file);
+  expect(button(ar.adminSaveClasses).disabled).toBe(true);
 });
 
 test("a new family link is shown once with a copy button", async () => {
@@ -155,7 +176,7 @@ test("class links are saved after confirmation, and classes that failed are list
   fireEvent.change(screen.getByLabelText(ar.adminClassFile), { target: { files: [file] } });
   fireEvent.click(button(ar.adminCheckClasses));
   await screen.findByText(translate("ar", "adminRow", { text: ar.row_code_mismatch, count: "1", rows: "3" }));
-  expect(screen.queryByRole("button", { name: ar.adminSaveClasses })).toBeNull();
+  expect(button(ar.adminSaveClasses).disabled).toBe(true);
 
   replies["POST /admin/classes/check"] = { problems: [], changes: { added: 1, updated: 2, unchanged: 3, removed: 4 } };
   await waitFor(() => expect(screen.getByRole("main").getAttribute("aria-busy")).toBe("false"));

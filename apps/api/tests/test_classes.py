@@ -104,6 +104,19 @@ class ClassImportTests(ClassCase):
             self.assertEqual(self.check(*rows, headings=headings).json()["detail"], {"code": code})
         self.assertEqual(self.client.get("/admin/classes").json(), [])
 
+    def test_a_file_in_the_wrong_section_is_named_instead_of_its_rows(self):
+        for rows, headings in (([[MAYA, 5, "B"], ["Maya Fakename", 5, "B"]], ("Name", "Grade", "Section")),
+                               ([[MAYA, "5 B"]], ("Name", "Class"))):
+            reply = self.check(*rows, headings=headings)
+            self.assertEqual((reply.status_code, reply.json()["detail"]), (409, {"code": "student_list_file"}))
+        for rows, headings in (([MATH, SCIENCE], HEADINGS),
+                               ([["5 B", *MATH[2:]]], ["Class", *HEADINGS[2:]])):
+            reply = self.upload("check", workbook(*rows, headings=headings))
+            self.assertEqual((reply.status_code, reply.json()["detail"]), (409, {"code": "class_links_file"}))
+        # A class links file without its links is not taken for a student list.
+        self.assertEqual(self.check([*MATH[:3], None, MATH[4]]).json()["problems"][0]["codes"], ["link_invalid"])
+        self.assertEqual(self.check(MATH[:3]).json()["problems"][0]["row"], 2)
+
 
 class EnrollmentTests(ClassCase):
     def test_a_family_sees_only_its_sections_classes_and_shares_progress(self):

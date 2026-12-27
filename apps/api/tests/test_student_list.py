@@ -93,6 +93,7 @@ class CheckTests(WorkbookCase):
             "headings": lambda: self.write([MAYA, 5, "B"], headings=None),
             "no students": lambda: self.write(),
             "exactly one sheet": lambda: self.write([MAYA, 5, "B"], other_sheet=["x"]),
+            "a class links file": lambda: self.write([5, "B", "Math", "https://classroom.google.com/c/FAKE", "fake1"]),
         }
         for message, make in cases.items():
             with self.subTest(message), self.assertRaisesRegex(StudentListError, message):

@@ -421,6 +421,13 @@ would leave a readable copy of student names on disk.
 The server sends short codes for refusals and bad rows, and the client shows the text in
 Arabic or English.
 
+The student list and the class links use the same steps: choose a file, check it, and save it.
+The save button is always shown, but works only after a check without problems. At first it
+appeared only after the check, and the owner could not find it. A file uploaded in the wrong
+section is recognized by its content. A Classroom link means a class links file, and a row that
+the student list accepts means a student list. One upload box for both files was rejected,
+because each file replaces different records.
+
 ## Dashboard search by part of a name
 
 The keyed hash finds only a full name, so the administrator's student search decrypts the
@@ -484,4 +491,5 @@ guess would send families to another section's class.
 The original class name is a sixth column that the import ignores. The file holds join codes,
 so only its owner can read it on disk, and it should be deleted after the upload. The invite
 link is the class link with the code added, as in the links Classroom shows teachers. Google's
-API does not return that link itself, so one real test is needed first.
+API does not return that link itself. The owner tried one on a computer and a phone, and it
+worked (V-37). If it stops working, the class code remains the second way to join.

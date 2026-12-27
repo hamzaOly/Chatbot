@@ -1,12 +1,14 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent, type RefObject } from "react";
-import { adminApi, type Account, type CheckedClasses, type CheckedList, type ClassInfo, type Family, type Father, type FoundStudent, type NewLink, type RowProblem, type Term } from "./adminApi";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
+import { adminApi, type Account, type ClassInfo, type Family, type Father, type FoundStudent, type NewLink, type RowProblem, type Term } from "./adminApi";
 import { ApiError } from "./api";
 import { codeKey, formatDate, type Language, type TextKey } from "./i18n";
 import { normalize } from "./understand";
 
 type Translate = (key: TextKey, values?: Record<string, string>) => string;
-/** Runs one change, shows its result, and returns undefined when it failed. */
-type Run = <T>(work: () => Promise<T>, done?: TextKey | null) => Promise<T | undefined>;
+/** Runs one change and returns undefined when it failed. The page shows the result, or `failed` receives the reason. */
+type Run = <T>(
+  work: () => Promise<T>, done?: TextKey | null, failed?: (reason: TextKey) => void,
+) => Promise<T | undefined>;
 
 interface Props { language: Language; t: Translate; onSessionEnded: () => void }
 
@@ -75,7 +77,7 @@ export function Admin({ language, t, onSessionEnded }: Props) {
 
   useEffect(() => { void load(); }, [load]);
 
-  const run: Run = async (work, done = "adminDone") => {
+  const run: Run = async (work, done = "adminDone", failed) => {
     if (busy) return undefined;
     setBusy(true);
     setMessage(null);
@@ -86,8 +88,10 @@ export function Admin({ language, t, onSessionEnded }: Props) {
       return result;
     } catch (reason) {
       const error = reason instanceof ApiError ? reason : undefined;
+      const key = codeKey("error", error?.code, "adminFailed");
       if (error?.status === 401) sessionEnded.current();
-      else setMessage({ key: codeKey("error", error?.code, "adminFailed"), failed: true });
+      else if (failed) failed(key);
+      else setMessage({ key, failed: true });
       return undefined;
     } finally {
       setBusy(false);
@@ -158,33 +162,7 @@ function TermPanel({ term, language, t, run }: { term: Term | null; language: La
 }
 
 function StudentPanel({ term, t, run }: { term: Term; t: Translate; run: Run }) {
-  const [file, setFile] = useState<File | null>(null);
-  const [checked, setChecked] = useState<CheckedList | null>(null);
-  const input = useRef<HTMLInputElement>(null);
   const total = term.sections.reduce((sum, item) => sum + item.students, 0);
-
-  function choose(next: File | null) {
-    setFile(next);
-    setChecked(null);
-    if (!next && input.current) input.current.value = "";
-  }
-
-  async function check(event: FormEvent) {
-    event.preventDefault();
-    if (!file) return;
-    setChecked(null);
-    const result = await run(() => adminApi.checkList(file), null);
-    if (result) setChecked(result);
-  }
-
-  async function save() {
-    if (!file || !checked?.changes) return;
-    const { changes } = checked;
-    const saved = await run(() => adminApi.importList(file, changes), "adminImported");
-    if (saved) choose(null);
-    else setChecked(null);
-  }
-
   const sections = (items: Term["sections"]) => (
     <ul className="sections">
       {items.map((item) => (
@@ -200,84 +178,122 @@ function StudentPanel({ term, t, run }: { term: Term; t: Translate; run: Run }) 
       <h2>{t("adminStudents")}</h2>
       <p>{total ? t("adminStudentTotal", { count: String(total) }) : t("adminNoStudents")}</p>
       {sections(term.sections)}
-      <form className="fields" onSubmit={(event) => void check(event)}>
-        <label>{t("adminFile")}
-          <input ref={input} type="file" accept=".xlsx" onChange={(event) => choose(event.target.files?.[0] ?? null)} />
-        </label>
-        <button className="primary" disabled={!file}>{t("adminCheck")}</button>
-        <small>{t("adminFileHint")}</small>
-      </form>
-      <Problems problems={checked?.problems} t={t} />
-      {checked?.changes && (
-        <div className="result">
-          <p>{t("adminChanges", Object.fromEntries(
-            Object.entries(checked.changes).map(([key, value]) => [key, String(value)]),
-          ))}</p>
-          {checked.changes.removed_from_families > 0 && (
-            <p className="warning">
-              {t("adminRemovedFamilies", { count: String(checked.changes.removed_from_families) })}
-            </p>
-          )}
-          {checked.shared_names > 0 && <p>{t("adminShared", { count: String(checked.shared_names) })}</p>}
-          {sections(checked.sections)}
-          <div className="buttons">
-            <button className="primary" onClick={() => void save()}>{t("adminImport")}</button>
-            <button onClick={() => choose(null)}>{t("adminCancel")}</button>
-          </div>
-        </div>
-      )}
+      <Upload
+        texts={{
+          file: "adminFile", hint: "adminFileHint", check: "adminCheck", changes: "adminChanges",
+          save: "adminImport", saved: "adminImported",
+        }}
+        check={adminApi.checkList} save={adminApi.importList} t={t} run={run}
+        notes={({ shared_names }, { removed_from_families }) => (
+          <>
+            {removed_from_families > 0 && (
+              <p className="warning">{t("adminRemovedFamilies", { count: String(removed_from_families) })}</p>
+            )}
+            {shared_names > 0 && <p>{t("adminShared", { count: String(shared_names) })}</p>}
+          </>
+        )}
+        details={(checked) => sections(checked.sections)}
+      />
     </section>
   );
 }
 
-function Problems({ problems, t }: { problems: RowProblem[] | undefined; t: Translate }) {
-  if (!problems?.length) return null;
+interface CheckedFile<Changes> { problems: RowProblem[]; changes: Changes | null }
+
+interface UploadProps<Changes extends object, Checked extends CheckedFile<Changes>> {
+  texts: Record<"file" | "hint" | "check" | "changes" | "save" | "saved", TextKey>;
+  check: (file: Blob) => Promise<Checked>;
+  save: (file: Blob, expected: Changes) => Promise<unknown>;
+  /** What to read before saving, and what may follow the buttons because it can be long. */
+  notes?: (checked: Checked, changes: Changes) => ReactNode;
+  details?: (checked: Checked) => ReactNode;
+  t: Translate;
+  run: Run;
+}
+
+/** Choose an Excel file, check it, then save it. The save button is always shown, so the order is clear. */
+function Upload<Changes extends object, Checked extends CheckedFile<Changes>>(
+  { texts, check, save, notes, details, t, run }: UploadProps<Changes, Checked>,
+) {
+  const [file, setFile] = useState<File | null>(null);
+  const [checked, setChecked] = useState<Checked | null>(null);
+  const [failure, setFailure] = useState<TextKey | null>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const changes = checked?.changes;
+  const problem = checked?.problems.length ? "adminProblems" : failure;
+
+  function choose(next: File | null) {
+    setFile(next);
+    setChecked(null);
+    setFailure(null);
+    if (!next && input.current) input.current.value = "";
+  }
+
+  async function checkFile(event: FormEvent) {
+    event.preventDefault();
+    if (!file) return;
+    setChecked(null);
+    setFailure(null);
+    const result = await run(() => check(file), null, setFailure);
+    if (result) setChecked(result);
+  }
+
+  async function saveFile() {
+    if (!file || !changes) return;
+    if (await run(() => save(file, changes), texts.saved, setFailure)) choose(null);
+    else setChecked(null);
+  }
+
   return (
-    <div className="result" role="alert">
-      <p>{t("adminProblems")}</p>
-      <ul>
-        {[...groupProblems(problems)].map(([code, rows]) => (
-          <li key={code}>
-            {t("adminRow", {
-              text: t(codeKey("row", code, "adminProblems")), count: String(rows.length), rows: rowRanges(rows),
-            })}
-          </li>
-        ))}
-      </ul>
-    </div>
+    <>
+      <form className="fields" onSubmit={(event) => void checkFile(event)}>
+        <label>{t(texts.file)}
+          <input ref={input} type="file" accept=".xlsx" onChange={(event) => choose(event.target.files?.[0] ?? null)} />
+        </label>
+        <button className="primary" disabled={!file}>{t(texts.check)}</button>
+        <small>{t(texts.hint)}</small>
+      </form>
+      <div className="result">
+        {checked && changes && (
+          <>
+            <p>{t(texts.changes, Object.fromEntries(
+              Object.entries(changes).map(([key, value]) => [key, String(value)]),
+            ))}</p>
+            {notes?.(checked, changes)}
+          </>
+        )}
+        <div className="buttons">
+          <button className="primary" disabled={!changes} onClick={() => void saveFile()}>{t(texts.save)}</button>
+          {changes && <button onClick={() => choose(null)}>{t("adminCancel")}</button>}
+          {!changes && !problem && <small>{t("adminCheckFirst")}</small>}
+        </div>
+        {problem && <p className="notice" role="alert">{t(problem)}</p>}
+        {checked && (changes ? details?.(checked) : <RowProblems problems={checked.problems} t={t} />)}
+      </div>
+    </>
+  );
+}
+
+function RowProblems({ problems, t }: { problems: RowProblem[]; t: Translate }) {
+  return (
+    <ul>
+      {[...groupProblems(problems)].map(([code, rows]) => (
+        <li key={code}>
+          {t("adminRow", {
+            text: t(codeKey("row", code, "adminProblems")), count: String(rows.length), rows: rowRanges(rows),
+          })}
+        </li>
+      ))}
+    </ul>
   );
 }
 
 function ClassPanel({ classes, t, run }: { classes: ClassInfo[]; t: Translate; run: Run }) {
-  const [file, setFile] = useState<File | null>(null);
-  const [checked, setChecked] = useState<CheckedClasses | null>(null);
-  const input = useRef<HTMLInputElement>(null);
   const skipped = classes.filter((item) => item.skipped_families.length > 0);
   const sections = new Map<string, ClassInfo[]>();
   for (const item of classes) {
     const key = `${item.grade}-${item.section}`;
     sections.set(key, [...(sections.get(key) ?? []), item]);
-  }
-
-  function choose(next: File | null) {
-    setFile(next);
-    setChecked(null);
-    if (!next && input.current) input.current.value = "";
-  }
-
-  async function check(event: FormEvent) {
-    event.preventDefault();
-    if (!file) return;
-    setChecked(null);
-    const result = await run(() => adminApi.checkClasses(file), null);
-    if (result) setChecked(result);
-  }
-
-  async function save() {
-    if (!file || !checked?.changes) return;
-    const { changes } = checked;
-    if (await run(() => adminApi.importClasses(file, changes), "adminClassesSaved")) choose(null);
-    else setChecked(null);
   }
 
   return (
@@ -313,25 +329,13 @@ function ClassPanel({ classes, t, run }: { classes: ClassInfo[]; t: Translate; r
           </ul>
         </details>
       )}
-      <form className="fields" onSubmit={(event) => void check(event)}>
-        <label>{t("adminClassFile")}
-          <input ref={input} type="file" accept=".xlsx" onChange={(event) => choose(event.target.files?.[0] ?? null)} />
-        </label>
-        <button className="primary" disabled={!file}>{t("adminCheckClasses")}</button>
-        <small>{t("adminClassHint")}</small>
-      </form>
-      <Problems problems={checked?.problems} t={t} />
-      {checked?.changes && (
-        <div className="result">
-          <p>{t("adminClassChanges", Object.fromEntries(
-            Object.entries(checked.changes).map(([key, value]) => [key, String(value)]),
-          ))}</p>
-          <div className="buttons">
-            <button className="primary" onClick={() => void save()}>{t("adminSaveClasses")}</button>
-            <button onClick={() => choose(null)}>{t("adminCancel")}</button>
-          </div>
-        </div>
-      )}
+      <Upload
+        texts={{
+          file: "adminClassFile", hint: "adminClassHint", check: "adminCheckClasses", changes: "adminClassChanges",
+          save: "adminSaveClasses", saved: "adminClassesSaved",
+        }}
+        check={adminApi.checkClasses} save={adminApi.importClasses} t={t} run={run}
+      />
     </section>
   );
 }

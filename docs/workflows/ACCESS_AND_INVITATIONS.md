@@ -10,7 +10,7 @@ The administrator completes these steps at the start of each term.
 
 1. Upload the term student list. Each row holds the student's full four-part name, grade, and section.
 2. Prepare the Classroom classes for every section.
-3. For each class, upload its invite link and class code to the dashboard, linked to its section and subject.
+3. For each class, upload its invite link, class code, and teacher to the dashboard, linked to its section and subject.
 
 ## Family Onboarding
 
@@ -51,11 +51,18 @@ After onboarding, any member can ask about a child by name. The server resolves 
 - To add a child later, the administrator adds a seat to the same family. The family confirms the child's name through the same link.
 - When the term ends, the link and access to section content stop. After the new list is uploaded, a child whose full name matches exactly one student moves to the new section, and the family needs no new link. The administrator reviews the rest.
 
-## Staff
+## Teachers
 
-The administrator creates a private invitation and selects authorized sections. Staff accept with their Google account and access general school information plus content for those sections.
+1. The administrator writes each class's teacher in the class links file: the name and the email of the teacher's Google account.
+2. The teacher opens the same web page as the parents and signs in with that account. They need no link or approval.
+3. The teacher finds the messages from families of their subjects and sections, and answers there. Families can write to them from the first sign-in on.
+4. To change a teacher, the administrator changes the name and email in the file and uploads it again. The new teacher continues the conversations, and the earlier one loses access on the next request.
 
-The owner also wants teachers to answer messages from families. How a teacher joins and which conversations they see is [planned but not approved](../implementation/PHASE_3_PLAN.md#36-teachers-and-messages).
+A teacher with children at the school also joins their family by its link, with the same account. The [phase 3 plan](../implementation/PHASE_3_PLAN.md#36-teachers-and-messages) has the rules for messages.
+
+## Other Staff
+
+This part is planned. The administrator creates a private invitation and selects authorized sections. Staff accept with their Google account and access general school information plus content for those sections.
 
 ## Open Questions
 

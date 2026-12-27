@@ -13,7 +13,7 @@ from typing import Literal, TextIO
 
 from fastapi import APIRouter, Depends, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import ColumnElement, Select, func, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from .auth import AMMAN, NO_STORE, Auth, SignedInUser, mask_email
@@ -121,7 +121,7 @@ def _hash(value: str) -> str:
     return hashlib.sha256(value.encode("utf-8")).hexdigest()
 
 
-def _words(text: str) -> list[str]:
+def search_words(text: str) -> list[str]:
     """The typed words, or nothing when they are too short to search for."""
     words = [word for word in map(normalize, text.split()) if word]
     return words if sum(map(len, words)) > 1 else []
@@ -134,6 +134,10 @@ class Families:
     sessions: sessionmaker[Session]
     clock: Callable[[], datetime] = lambda: datetime.now(UTC)
 
+    def running_term(self) -> tuple[ColumnElement[bool], ...]:
+        """The conditions for access. It ends with the last day of the term."""
+        return Term.is_current, Term.ends_on >= self.clock().astimezone(AMMAN).date()
+
     def open_term(self, session: Session) -> Term:
         term = session.scalar(select(Term).where(Term.is_current))
         if term is None or term.ends_on < self.clock().astimezone(AMMAN).date():
@@ -145,10 +149,7 @@ class Families:
     def _invited_family(self, session: Session, token: str) -> Family | None:
         return session.scalar(
             select(Family).join(Term, Term.id == Family.term_id)
-            .where(
-                Family.link_hash == _hash(token), Term.is_current,
-                Term.ends_on >= self.clock().astimezone(AMMAN).date(),
-            )
+            .where(Family.link_hash == _hash(token), *self.running_term())
             .with_for_update(of=Family)
         )
 
@@ -236,21 +237,22 @@ class Families:
 
     # Access
 
+    def access(self, user_id: int) -> Select[tuple[Student, int]]:
+        """The user's confirmed children in the running term, each with the ID of the family."""
+        return (
+            select(Student, FamilyChild.family_id)
+            .join(FamilyChild, FamilyChild.student_id == Student.id)
+            .join(Family, Family.id == FamilyChild.family_id)
+            .join(FamilyMember, FamilyMember.family_id == Family.id)
+            .join(Term, Term.id == Family.term_id)
+            .where(FamilyMember.user_id == user_id, Student.term_id == Family.term_id, *self.running_term())
+            .order_by(FamilyChild.created_at, Student.id)
+        )
+
     def children_of(self, user_id: int) -> list[Student]:
-        """The user's confirmed children in the running term. Read again on every request."""
+        """The user's confirmed children. Read again on every request."""
         with self.sessions() as session:
-            return list(session.scalars(
-                select(Student)
-                .join(FamilyChild, FamilyChild.student_id == Student.id)
-                .join(Family, Family.id == FamilyChild.family_id)
-                .join(FamilyMember, FamilyMember.family_id == Family.id)
-                .join(Term, Term.id == Family.term_id)
-                .where(
-                    FamilyMember.user_id == user_id, Student.term_id == Family.term_id, Term.is_current,
-                    Term.ends_on >= self.clock().astimezone(AMMAN).date(),
-                )
-                .order_by(FamilyChild.created_at, Student.id)
-            ))
+            return list(session.scalars(self.access(user_id)))
 
     def child_names(self, user_id: int) -> dict[str, str]:
         return {
@@ -371,7 +373,7 @@ class Families:
 
     def search_fathers(self, text: str) -> list[FatherInfo]:
         """Group students by their father's full name, for the administrator to confirm as siblings."""
-        words = _words(text)
+        words = search_words(text)
         groups: dict[tuple[str, ...], list[FoundStudent]] = defaultdict(list)
         for student in self._current_students() if words else []:
             names = father_names(student.name)
@@ -390,7 +392,7 @@ class Families:
 
     def search_students(self, text: str) -> list[FoundStudent]:
         """Current students whose name contains every typed word, for the administrator only."""
-        words = _words(text)
+        words = search_words(text)
         found = [
             student for student in (self._current_students() if words else [])
             if all(word in normalize(student.name) for word in words)

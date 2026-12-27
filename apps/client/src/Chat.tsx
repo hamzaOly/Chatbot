@@ -1,22 +1,23 @@
 import { useEffect, useRef, useState } from "react";
 import { api, ApiError, type Child, type Topic, type TopicAnswer } from "./api";
 import { Enrollment } from "./Enrollment";
-import { formatDate, formatTime, type Language, type TextKey } from "./i18n";
-import { firstName, understand, type SmallTalk } from "./understand";
+import { ChildPicker, Count, shortName } from "./ChildPicker";
+import { formatDate, formatTime, type TextKey } from "./i18n";
+import { FamilyMessages, type MessagePageProps } from "./Messages";
+import { understand, type SmallTalk } from "./understand";
 
 type Result = TopicAnswer | "connectionError" | "childUnavailable";
-type Reply = SmallTalk | { enroll: Child } | { child: Child; topic: Topic; result: Result | null };
+type Reply = SmallTalk | { enroll: Child } | { write: Child } | { child: Child; topic: Topic; result: Result | null };
 /** A quick question keeps its meaning, so it follows a language switch. Typed text stays as written. */
 type Question = string | { child: Child; topic: Topic } | { enroll: Child };
 interface Turn { id: number; question: Question | null; replies: Reply[] }
 
-interface Props {
+interface Props extends MessagePageProps {
   children: Child[];
   /** Start with joining the classes, right after the family confirmed its children. */
   enrollFirst: boolean;
-  language: Language;
-  t: (key: TextKey, values?: Record<string, string>) => string;
-  onSessionEnded: () => void;
+  /** New messages from teachers, by child ID. */
+  unread: Record<string, number>;
 }
 
 const TOPIC_TEXT = {
@@ -32,12 +33,6 @@ const TOPIC_TEXT = {
   },
 } as const satisfies Record<Topic, Record<string, TextKey>>;
 
-/** First names are enough inside a family, unless two children share one. */
-function shortName(child: Child, children: Child[]) {
-  const first = firstName(child.name);
-  return children.some((other) => other !== child && firstName(other.name) === first) ? child.name : first;
-}
-
 /** Accept only web addresses and paths on this site. */
 export function safeLink(link: string): string | undefined {
   try {
@@ -48,12 +43,14 @@ export function safeLink(link: string): string | undefined {
   }
 }
 
-export function Chat({ children, enrollFirst, language, t, onSessionEnded }: Props) {
+export function Chat({ children, enrollFirst, unread, ...page }: Props) {
+  const { language, t, onSessionEnded } = page;
   const [selected, setSelected] = useState(children[0]?.child_id);
   const [turns, setTurns] = useState<Turn[]>(
     () => (enrollFirst && children[0] ? [{ id: 0, question: null, replies: [{ enroll: children[0] }] }] : []));
   const [topics, setTopics] = useState<Topic[]>([]);
   const [draft, setDraft] = useState("");
+  const [writing, setWriting] = useState(false); // The child's teachers are shown in place of the chat.
   const end = useRef<HTMLDivElement>(null);
   const busy = turns.some((turn) => turn.replies.some((reply) => typeof reply === "object" && "topic" in reply && !reply.result));
   const child = children.find((item) => item.child_id === selected);
@@ -96,6 +93,9 @@ export function Chat({ children, enrollFirst, language, t, onSessionEnded }: Pro
     const meaning = understand(text, children, child, topics);
     if ("enroll" in meaning) {
       enroll(text, meaning.enroll);
+    } else if ("write" in meaning) {
+      setSelected(meaning.write.child_id);
+      setTurns((current) => [...current, { id: current.length, question: text, replies: [meaning] }]);
     } else if ("reply" in meaning) {
       if (meaning.child) setSelected(meaning.child.child_id);
       setTurns((current) => [...current, { id: current.length, question: text, replies: [meaning.reply] }]);
@@ -116,6 +116,16 @@ export function Chat({ children, enrollFirst, language, t, onSessionEnded }: Pro
           onLessons={(item) => void ask({ child: item, topic: "lessons" }, [item], ["lessons"])}
           onNext={(item) => enroll({ enroll: item }, item)}
         />
+      );
+    }
+    if ("write" in reply) {
+      return (
+        <>
+          <p>{t("offerTeacher", { name: shortName(reply.write, children) })}</p>
+          <div className="choices">
+            <button onClick={() => { setSelected(reply.write.child_id); setWriting(true); }}>{t("askTeacher")}</button>
+          </div>
+        </>
       );
     }
     const { topic, result } = reply;
@@ -157,57 +167,58 @@ export function Chat({ children, enrollFirst, language, t, onSessionEnded }: Pro
     return t(TOPIC_TEXT[question.topic].question, { name: shortName(question.child, children) });
   }
 
+  // The chat stays in the page while a conversation covers it, so nothing in it is lost.
   return (
-    <main className="chat">
-      <div className="messages" role="log" aria-label={t("chatLabel")}>
-        <div className="message assistant"><p>{t(children.length ? "greeting" : "noChildren")}</p></div>
-        {turns.map((turn) => (
-          <div className="turn" key={turn.id}>
-            {turn.question && <div className="message user"><p dir="auto">{questionText(turn.question)}</p></div>}
-            {turn.replies.map((reply, index) => (
-              <div className="message assistant" key={index}>{answer(reply)}</div>
-            ))}
-          </div>
-        ))}
-        <div ref={end} />
-      </div>
-      {child && (
-        <form className="composer" onSubmit={(event) => { event.preventDefault(); send(); }}>
-          <fieldset>
-            <legend>{t("chooseChild")}</legend>
-            {children.map((item) => (
-              <label key={item.child_id} className="child">
-                <input
-                  type="radio" name="child" value={item.child_id}
-                  checked={item.child_id === selected} onChange={() => setSelected(item.child_id)}
-                />
-                <span dir="auto">{shortName(item, children)}</span>
-              </label>
-            ))}
-          </fieldset>
-          <div className="quick">
-            {(["lessons", "homework"] as const).map((topic) => (
-              <button
-                key={topic} type="button" aria-disabled={busy}
-                onClick={() => { if (!busy) void ask({ child, topic }, [child], [topic]); }}
-              >
-                {t(TOPIC_TEXT[topic].ask)}
-              </button>
-            ))}
-            <button type="button" aria-disabled={busy} onClick={() => { if (!busy) enroll({ enroll: child }, child); }}>
-              {t("askClasses")}
-            </button>
-          </div>
-          <div className="write">
-            <input
-              type="text" value={draft} maxLength={300} autoComplete="off" dir={draft ? "auto" : undefined}
-              aria-label={t("inputLabel")} placeholder={t("inputHint")}
-              onChange={(event) => setDraft(event.target.value)}
-            />
-            <button className="primary" type="submit" aria-disabled={busy || !draft.trim()}>{t("send")}</button>
-          </div>
-        </form>
+    <>
+      {writing && child && (
+        <FamilyMessages
+          {...page} children={children} child={child} unread={unread} onSelect={setSelected}
+          onClose={() => setWriting(false)}
+        />
       )}
-    </main>
+      <main className="chat" hidden={writing}>
+        <div className="messages" role="log" aria-label={t("chatLabel")}>
+          <div className="message assistant"><p>{t(children.length ? "greeting" : "noChildren")}</p></div>
+          {turns.map((turn) => (
+            <div className="turn" key={turn.id}>
+              {turn.question && <div className="message user"><p dir="auto">{questionText(turn.question)}</p></div>}
+              {turn.replies.map((reply, index) => (
+                <div className="message assistant" key={index}>{answer(reply)}</div>
+              ))}
+            </div>
+          ))}
+          <div ref={end} />
+        </div>
+        {child && (
+          <form className="composer" onSubmit={(event) => { event.preventDefault(); send(); }}>
+            <ChildPicker children={children} selected={child} unread={unread} onSelect={setSelected} t={t} />
+            <div className="quick">
+              {(["lessons", "homework"] as const).map((topic) => (
+                <button
+                  key={topic} type="button" aria-disabled={busy}
+                  onClick={() => { if (!busy) void ask({ child, topic }, [child], [topic]); }}
+                >
+                  {t(TOPIC_TEXT[topic].ask)}
+                </button>
+              ))}
+              <button type="button" aria-disabled={busy} onClick={() => { if (!busy) enroll({ enroll: child }, child); }}>
+                {t("askClasses")}
+              </button>
+              <button type="button" onClick={() => setWriting(true)}>
+                {t("askTeacher")}<Count value={unread[child.child_id]} t={t} />
+              </button>
+            </div>
+            <div className="write">
+              <input
+                type="text" value={draft} maxLength={300} autoComplete="off" dir={draft ? "auto" : undefined}
+                aria-label={t("inputLabel")} placeholder={t("inputHint")}
+                onChange={(event) => setDraft(event.target.value)}
+              />
+              <button className="primary" type="submit" aria-disabled={busy || !draft.trim()}>{t("send")}</button>
+            </div>
+          </form>
+        )}
+      </main>
+    </>
   );
 }

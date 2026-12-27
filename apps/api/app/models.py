@@ -1,4 +1,4 @@
-"""Tables for reader accounts, sync runs, users, sessions, families, classes, their posts, and the audit trail."""
+"""Tables for reader accounts, sync runs, users, sessions, families, classes, posts, messages, and the audit trail."""
 
 from datetime import date, datetime
 from typing import Any
@@ -260,6 +260,14 @@ class ClassInvite(Base):
     encrypted_code: Mapped[bytes] = mapped_column(LargeBinary)
     # When the last complete read of the class's posts started. Empty until the first one.
     read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # The teacher that families may write to, as the class links file names them.
+    encrypted_teacher_name: Mapped[bytes | None] = mapped_column(LargeBinary)
+    encrypted_teacher_email: Mapped[bytes | None] = mapped_column(LargeBinary)
+    teacher_email_hash: Mapped[str | None] = mapped_column(String(64), index=True)
+    # The account with that email. Empty until the teacher opens the app.
+    teacher_user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("app_user.id", ondelete="SET NULL"), index=True
+    )
 
     def __repr__(self) -> str:
         return f"ClassInvite(id={self.id!r}, section_id={self.section_id!r})"
@@ -285,6 +293,61 @@ class ClassPost(Base):
     link: Mapped[str | None] = mapped_column(Text)
     # Decided when the post is first seen. A later edit does not move it to another day.
     published_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class Conversation(Base):
+    """What a family and the teacher of a child's subject wrote.
+
+    It names the subject and not the class, so it continues when the teacher, the class link, or
+    the child's section changes.
+    """
+
+    __tablename__ = "conversation"
+    __table_args__ = (UniqueConstraint("family_id", "student_id", "subject_key"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    family_id: Mapped[int] = mapped_column(ForeignKey("family.id", ondelete="CASCADE"))
+    student_id: Mapped[int] = mapped_column(ForeignKey("student.id", ondelete="CASCADE"), index=True)
+    subject: Mapped[str] = mapped_column(String(50))
+    subject_key: Mapped[str] = mapped_column(String(50))
+
+    def __repr__(self) -> str:
+        return f"Conversation(id={self.id!r}, student_id={self.student_id!r})"
+
+
+class Message(Base):
+    """One message. It is never changed after it is sent."""
+
+    __tablename__ = "message"
+    __table_args__ = (
+        Index("ix_message_conversation_id", "conversation_id", "id"),
+        Index("ix_message_sender_user_id", "sender_user_id", "sent_at"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    conversation_id: Mapped[int] = mapped_column(ForeignKey("conversation.id", ondelete="CASCADE"))
+    # Empty after the account is deleted. The message stays for the other people in the conversation.
+    sender_user_id: Mapped[int | None] = mapped_column(ForeignKey("app_user.id", ondelete="SET NULL"))
+    from_teacher: Mapped[bool] = mapped_column(Boolean)
+    encrypted_text: Mapped[bytes] = mapped_column(LargeBinary)
+    sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+    def __repr__(self) -> str:
+        return f"Message(id={self.id!r}, conversation_id={self.conversation_id!r})"
+
+
+class ConversationRead(Base):
+    """The last message that one account has seen in a conversation."""
+
+    __tablename__ = "conversation_read"
+
+    conversation_id: Mapped[int] = mapped_column(
+        ForeignKey("conversation.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("app_user.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+    last_message_id: Mapped[int] = mapped_column(Integer)
 
 
 class Enrollment(Base):

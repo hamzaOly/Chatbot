@@ -18,7 +18,7 @@ API_DIR = Path(__file__).resolve().parents[1]
 TABLES = {
     "reader_account", "oauth_state", "sync_run", "app_user", "user_session", "sign_in_nonce", "audit_event",
     "term", "section", "student", "family", "family_member", "family_child",
-    "class_invite", "enrollment", "class_post",
+    "class_invite", "enrollment", "class_post", "conversation", "message", "conversation_read",
 }
 
 

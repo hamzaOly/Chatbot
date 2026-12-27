@@ -1,12 +1,13 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "./App";
-import type { InvitationReply } from "./api";
+import { NO_MESSAGES, type InvitationReply } from "./api";
 import { translate } from "./i18n";
 import ar from "./locales/ar.json";
 
 const MAYA = "Maya Sami Omar Fakename";
 let signedIn: boolean;
+let role: string;
 let queue: (Partial<InvitationReply> | number)[];
 let bodies: { path: string; body: unknown }[];
 
@@ -17,6 +18,7 @@ beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
   signedIn = true;
+  role = "parent";
   queue = [];
   bodies = [];
   window.google = { accounts: { id: { initialize: vi.fn(), renderButton: vi.fn() } } };
@@ -26,7 +28,8 @@ beforeEach(() => {
       const next = queue.shift() ?? 500;
       return new Response(JSON.stringify(next), { status: typeof next === "number" ? next : 200 });
     }
-    if (path === "/me") return new Response('{"user_id":1,"role":"parent","name":null}', { status: signedIn ? 200 : 401 });
+    if (path === "/me") return new Response(JSON.stringify({ user_id: 1, role, name: null }), { status: signedIn ? 200 : 401 });
+    if (path === "/messages/status") return new Response(JSON.stringify(NO_MESSAGES));
     return new Response(path === "/children" ? "[]" : "{}", { status: 200 });
   });
   window.history.replaceState(null, "", "/#invite=fake-token");
@@ -62,6 +65,15 @@ test("confirms a child by full name, then opens the chat and forgets the link", 
   fireEvent.click(screen.getByRole("button", { name: ar.continueToChat }));
   await screen.findByText(ar.noChildren);
   expect(sessionStorage.length).toBe(0);
+});
+
+test("an administrator who confirmed their own children continues to the chat, not the dashboard", async () => {
+  role = "admin";
+  queue = [reply("member", { children: [MAYA] })];
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: ar.continueToChat }));
+  await screen.findByText(ar.noChildren);
+  expect(screen.getByRole("button", { name: ar.openChat }).getAttribute("aria-current")).toBe("page");
 });
 
 test.each([

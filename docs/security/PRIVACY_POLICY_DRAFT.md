@@ -2,7 +2,7 @@
 
 [Privacy and access control](PRIVACY_AND_ACCESS_CONTROL.md) · [Phase 3 plan](../implementation/PHASE_3_PLAN.md) · [Published policy](https://hamzaoly.github.io/al-safwa-assistant-site/privacy.html)
 
-**Status:** Draft of 2026-12-27. The owner approved decisions P1 to P7 on the same day. The school has not reviewed the text, and it is not published. The published policy does not mention the student list, families, or students who sign in, so real student names must not be saved before this text is approved and published.
+**Status:** Draft of 2026-12-27. The owner approved decisions P1 to P9 on the same day. The text about teachers and messages was added after that and still needs the owner's review. The school has not reviewed the text, and it is not published. The published policy does not mention the student list, families, students who sign in, teachers, or messages, so real student names must not be saved, and no real family may use the messages, before this text is approved and published.
 
 ## Decisions Approved by the Owner
 
@@ -15,6 +15,8 @@
 | P5 | How long do backups keep deleted data? | At most 30 days. This starts when hosting is chosen. |
 | P6 | How quickly is a deletion request answered? | Within 14 days, after the school confirms who is asking. |
 | P7 | Which contact is published? | An address that belongs to the school instead of a personal one. |
+| P8 | How long are messages with teachers kept? | As long as the student list in P1. |
+| P9 | Who can read them besides the family and the teacher? | The administrator, only when needed. Every opening is recorded, and both sides are told that the administration can open them. |
 
 ## Text for the Published Policy
 
@@ -22,7 +24,7 @@ These sections are added to the published policy, or replace the section with th
 
 ### Introduction
 
-> Al-Safwa Assistant is a school assistant operated by Al Safwa School. It helps families see the lessons and homework that teachers publish in Google Classroom. Fathers, mothers, students, and school staff sign in with their Google account. This policy explains what information the assistant keeps, why, for how long, and how to have it removed.
+> Al-Safwa Assistant is a school assistant operated by Al Safwa School. It helps families see the lessons and homework that teachers publish in Google Classroom, and write to their children's teachers. Fathers, mothers, students, teachers, and other school staff sign in with their Google account. This policy explains what information the assistant keeps, why, for how long, and how to have it removed.
 
 ### Student list
 
@@ -42,9 +44,21 @@ These sections are added to the published policy, or replace the section with th
 
 > The assistant can guide you through joining each subject in Google Classroom. It keeps which subjects you said were added and which did not work, so another member of your family can continue. It does not check this with Google. The school sees which families could not join a subject.
 
+### Teachers
+
+> The school gives the assistant the name of each class's teacher and the email address of their Google account. The address lets the teacher sign in and see the messages of their own classes. Families see the teacher's name but not the address.
+
+### Messages with teachers
+
+> Members of a family can write to the teachers of their children's subjects. All accounts of the family and the subject's current teacher see the whole conversation. If the teacher changes, the new teacher can read the earlier messages, and the previous one no longer can. The teacher sees the student's name, grade, and section, and the name on the Google account that wrote.
+>
+> The school's administration can open a conversation when needed. Each opening is recorded.
+>
+> Messages are text only. A sent message cannot be changed or deleted from the page.
+
 ### Questions in the chat
 
-> The assistant works out what you typed on your own device. Your question is not sent to the school's server and is not kept. Only the chosen child and subject of the question, lessons or homework, are requested from the server. When you confirm a child from a family link, the name you type is sent to the server, compared with the student list, and not stored.
+> The assistant works out what you typed on your own device. Your question is not sent to the school's server and is not kept. Only the chosen child and subject of the question, lessons or homework, are requested from the server. A message to a teacher is different: it is sent to the server and kept. When you confirm a child from a family link, the name you type is sent to the server, compared with the student list, and not stored.
 
 ### Students who sign in
 
@@ -55,6 +69,7 @@ These sections are added to the published policy, or replace the section with th
 > | Information | Kept until |
 > |---|---|
 > | Student list, confirmed children, and your answers about joining classes | The family moves to the next term's list, and no later than 120 days after the term ends |
+> | Messages with teachers, and the names and email addresses of the classes' teachers | The same time as the student list |
 > | Your account: name, email address, and Google account identifier | 12 months after your last Google sign-in, or until you ask us to delete it |
 > | Classroom content | The end of the current term |
 > | Record of administrative actions, without names | 12 months |
@@ -62,11 +77,13 @@ These sections are added to the published policy, or replace the section with th
 
 ### Storage and security
 
-> Students' names, and the names and email addresses of signed-in users, are stored encrypted. Family links and session keys are stored only as one-way codes, so a copy of the database cannot be used to open them. Only the school's administrators can see the student list and the families. The assistant checks a user's access again on every request.
+> Students' names, messages, and the names and email addresses of signed-in users and teachers are stored encrypted. Family links and session keys are stored only as one-way codes, so a copy of the database cannot be used to open them. Only the school's administrators can see the student list and the families. A teacher sees a student's name only after the student's family writes to them. The assistant checks a user's access again on every request.
 
 ### Asking for access, correction, or deletion
 
 > You can ask the school to show, correct, or delete the information about you or your child. We confirm that you are the student's family first, and answer within 14 days. After deletion, copies in backups disappear within 30 days.
+>
+> If we delete your account, the messages you sent stay in the conversation without your name until the student list is deleted.
 
 ## What Must Be True Before Publishing
 
@@ -74,12 +91,13 @@ The text above promises some things the system does not do yet.
 
 | Promise | State |
 |---|---|
-| Names and emails are encrypted, links and session keys are hashed, and access is checked on every request. | Implemented and tested with invented data (V-22, V-26 to V-29). |
+| Names, emails, and messages are encrypted, links and session keys are hashed, and access is checked on every request. | Implemented and tested with invented data (V-22, V-26 to V-29, V-43). |
 | The Excel file and typed names are not stored. | Implemented. |
 | Chat questions stay on the device. | True for the keyword rules. The text must change before a language model is added. |
-| Old lists, families, inactive accounts, and old records are deleted on time. | **Partly.** A local command shows what is due and deletes it after confirmation (V-31). Nothing runs on a schedule yet. That is set up with hosting. |
+| Old lists, families, messages, inactive accounts, and old records are deleted on time. | **Partly.** A local command shows what is due and deletes it after confirmation (V-31, V-43). Nothing runs on a schedule yet. That is set up with hosting. |
 | Classroom content is deleted when the term ends. | **Partly.** The same local command deletes it (V-40), and nothing runs on a schedule yet. |
-| Everything the assistant keeps is described. | **Not for messages.** Messages between families and teachers are [planned](../implementation/PHASE_3_PLAN.md#36-teachers-and-messages). The text must describe them before they are used. |
+| Everything the assistant keeps is described. | Written above, including teachers and [messages](../implementation/PHASE_3_PLAN.md#36-teachers-and-messages). The owner and the school have not reviewed the new parts. |
+| Opening a conversation is recorded, and both sides know that the administration can open it. | Implemented and tested with invented data (V-43, V-44). |
 | The administrator can delete an account on request. | Implemented and tested with invented data (V-31). A student is deleted by importing the list without them. |
 | The administrator can show the information held about a person. | **Missing.** The dashboard shows families and children, but not one person's full record. |
 | Backups are kept for 30 days. | **Open** until hosting is chosen. Nothing is backed up today. |
@@ -91,3 +109,5 @@ The text above promises some things the system does not do yet.
 - Does the school have the families' consent, or does it need to ask for it at registration?
 - Which requirements of Jordan's Personal Data Protection Law (No. 24 of 2023) apply? Someone qualified should confirm this. This draft is not legal advice.
 - May students sign in at every grade, or only from a certain age?
+- Do the teachers know that families will write to them, and when are they expected to answer?
+- Who in the administration may open a conversation, and for which reasons?

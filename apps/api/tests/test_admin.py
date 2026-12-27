@@ -57,6 +57,7 @@ class AdminRouteTests(AdminCase):
             ("POST", "/families/1/children/1/remove"), ("POST", "/families/1/members/1/remove"),
             ("POST", "/fathers/find"), ("GET", "/classes"), ("GET", "/last-read"), ("POST", "/classes/check"),
             ("POST", "/classes/import"), ("POST", "/accounts/find"), ("POST", "/accounts/1/delete"),
+            ("POST", "/conversations/find"), ("POST", "/conversations/1/open"),
         ]
         for method, path in paths:
             with self.subTest(path=path, method=method):

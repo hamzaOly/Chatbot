@@ -23,6 +23,7 @@ def row(grade, section, subject, code):
 
 MATH, SCIENCE = row(5, "B", "Math", "fakema1"), row(5, "B", "Science", "fakesc1")
 OTHER_SECTION = row(7, "A", "Math", "fakema7")
+TEACHER, EMAIL = "Fake Teacher", "teacher@example.test"
 
 
 class ClassCase(AdminCase):
@@ -96,11 +97,15 @@ class ClassImportTests(ClassCase):
                 bad = [change.get(index, value) for index, value in enumerate(MATH)]
                 reply = self.check(SCIENCE, bad)
                 self.assertEqual(reply.json(), {
-                    "problems": [{"row": 3, "codes": codes, "same_as_row": None}], "changes": None})
+                    "problems": [{"row": 3, "codes": codes, "same_as_row": None}], "changes": None,
+                    "without_teacher": None})
         double = self.check(MATH, row(5, "b", "MATH", "fakema9")).json()["problems"]
         self.assertEqual(double, [{"row": 3, "codes": ["class_duplicate"], "same_as_row": 2}])
-        self.assertEqual(self.check([*MATH, "Class name"]).json()["problems"], [])
-        self.assertEqual(self.check([*MATH, "Class name", "extra"]).json()["problems"][0]["codes"], ["class_columns"])
+        # A class name and empty teacher columns may follow.
+        self.assertEqual(self.check([*MATH, "Class name"], headings=[*HEADINGS, "Name", "Teacher", "Email"])
+                         .json()["problems"], [])
+        self.assertEqual(self.check([*MATH, "Class name", "Teacher", None, "extra"]).json()["problems"][0]["codes"],
+                         ["class_columns"])
         for rows, headings, code in (([], HEADINGS, "no_classes"), ([SCIENCE], MATH, "class_headings")):
             self.assertEqual(self.check(*rows, headings=headings).json()["detail"], {"code": code})
         self.assertEqual(self.client.get("/admin/classes").json(), [])
@@ -117,6 +122,62 @@ class ClassImportTests(ClassCase):
         # A class links file without its links is not taken for a student list.
         self.assertEqual(self.check([*MATH[:3], None, MATH[4]]).json()["problems"][0]["codes"], ["link_invalid"])
         self.assertEqual(self.check(MATH[:3]).json()["problems"][0]["row"], 2)
+
+
+class TeacherColumnTests(ClassCase):
+    def listed(self):
+        return [(item["subject"], item["teacher"], item["teacher_email"], item["teacher_active"])
+                for item in self.client.get("/admin/classes").json()]
+
+    def test_the_teacher_follows_the_code_in_every_layout(self):
+        for headings, start, extra, teacher in (
+            (HEADINGS, MATH, [TEACHER, EMAIL], TEACHER),
+            (HEADINGS, MATH, ["Math 5 B", TEACHER, EMAIL], TEACHER),
+            (HEADINGS, MATH, [EMAIL], ""),
+            (["Class", *HEADINGS[2:]], ["5 B", *MATH[2:]], [TEACHER, EMAIL], TEACHER),
+            (["Class", *HEADINGS[2:]], ["5 B", *MATH[2:]], ["Math 5 B", TEACHER, EMAIL], TEACHER),
+            # Arabic sheets can add invisible marks, and Excel can keep the kind of link.
+            (HEADINGS, MATH, [TEACHER, f"\u200f{EMAIL}\u200e "], TEACHER),
+            (HEADINGS, MATH, [TEACHER, f"mailto:{EMAIL}"], TEACHER),
+        ):
+            with self.subTest(extra=extra, columns=len(headings)):
+                rows = [(1, [*headings, "More"]), (2, [*start, *extra])]
+                checked = self.classes.check(rows)
+                self.assertEqual(checked.problems, [])
+                item, = checked.classes
+                self.assertEqual((item.grade, item.section, item.teacher, item.teacher_email), ("5", "B", teacher, EMAIL))
+        text = repr(checked)
+        self.assertNotIn(EMAIL, text)
+        self.assertNotIn(TEACHER, text)
+
+    def test_bad_teacher_cells_are_reported(self):
+        for extra, code in (([TEACHER, "teacher@school"], "teacher_email_invalid"),
+                            ([TEACHER, "two@example.test, three@example.test"], "teacher_email_invalid"),
+                            ([TEACHER, f"{'a' * 250}@example.test"], "teacher_email_invalid"),
+                            (["T" * 101, EMAIL], "teacher_invalid"),
+                            ([TEACHER, EMAIL, "extra"], "class_columns")):
+            with self.subTest(extra=extra):
+                self.assertEqual(self.check([*MATH, *extra]).json()["problems"][0]["codes"], [code])
+
+    def test_only_a_file_with_emails_changes_the_teachers(self):
+        self.save([*MATH, TEACHER, EMAIL], [*SCIENCE, "Nobody yet", None])
+        self.assertEqual(self.listed(), [("Math", TEACHER, EMAIL, False), ("Science", "", "", False)])
+        with self.sessions() as session:
+            for item in session.scalars(select(ClassInvite)).all():
+                self.assertNotIn(EMAIL.encode(), (item.encrypted_teacher_email or b"") + (item.encrypted_teacher_name or b""))
+        path = self.child()
+        for item in self.as_parent("GET", path).json():
+            self.as_parent("POST", f"{path}/{item['class_id']}", {"status": "skipped"})
+
+        # An older file without the teacher columns leaves them.
+        self.assertEqual(self.save(MATH, SCIENCE), {"added": 0, "updated": 0, "unchanged": 2, "removed": 0})
+        self.assertEqual(self.listed()[0], ("Math", TEACHER, EMAIL, False))
+        # An empty cell beside another email removes the teacher. The families' progress stays.
+        checked = self.check([*MATH, None, None], [*SCIENCE, TEACHER, EMAIL]).json()
+        self.assertEqual((checked["changes"]["updated"], checked["without_teacher"]), (2, 1))
+        self.save([*MATH, None, None], [*SCIENCE, TEACHER, EMAIL])
+        self.assertEqual(self.listed(), [("Math", "", "", False), ("Science", TEACHER, EMAIL, False)])
+        self.assertEqual([item["status"] for item in self.as_parent("GET", path).json()], ["skipped", "skipped"])
 
 
 class EnrollmentTests(ClassCase):

@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
 import {
-  adminApi, type Account, type ClassInfo, type Family, type Father, type FoundStudent, type LastRead, type NewLink,
-  type RowProblem, type Term,
+  adminApi, type Account, type ClassInfo, type Family, type Father, type FoundConversations, type FoundStudent,
+  type LastRead, type NewLink, type RowProblem, type Term,
 } from "./adminApi";
+import { MessagePanel, TeacherStatus } from "./AdminMessages";
 import { ApiError } from "./api";
 import { codeKey, formatDate, formatTime, type Language, type TextKey } from "./i18n";
 import { normalize } from "./understand";
 
-type Translate = (key: TextKey, values?: Record<string, string>) => string;
+export type Translate = (key: TextKey, values?: Record<string, string>) => string;
 /** Runs one change and returns undefined when it failed. The page shows the result, or `failed` receives the reason. */
-type Run = <T>(
+export type Run = <T>(
   work: () => Promise<T>, done?: TextKey | null, failed?: (reason: TextKey) => void,
 ) => Promise<T | undefined>;
 
@@ -54,6 +55,7 @@ export function Admin({ language, t, onSessionEnded }: Props) {
   const [families, setFamilies] = useState<Family[]>([]);
   const [classes, setClasses] = useState<ClassInfo[]>([]);
   const [lastRead, setLastRead] = useState<LastRead | null>(null);
+  const [talks, setTalks] = useState<FoundConversations>({ total: 0, waiting: 0, conversations: [], more: false });
   const [message, setMessage] = useState<{ key: TextKey; failed: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -61,13 +63,14 @@ export function Admin({ language, t, onSessionEnded }: Props) {
   sessionEnded.current = onSessionEnded;
 
   const refresh = useCallback(async () => {
-    const [newTerm, newFamilies, newClasses, newLastRead] = await Promise.all([
-      adminApi.term(), adminApi.families(), adminApi.classes(), adminApi.lastRead(),
+    const [newTerm, newFamilies, newClasses, newLastRead, newTalks] = await Promise.all([
+      adminApi.term(), adminApi.families(), adminApi.classes(), adminApi.lastRead(), adminApi.findConversations(""),
     ]);
     setTerm(newTerm);
     setFamilies(newFamilies);
     setClasses(newClasses);
     setLastRead(newLastRead);
+    setTalks(newTalks);
   }, []);
 
   const load = useCallback(async () => {
@@ -121,6 +124,7 @@ export function Admin({ language, t, onSessionEnded }: Props) {
       {term && <StudentPanel term={term} t={t} run={run} />}
       {term && <FamilyPanel families={families} t={t} run={run} sessionEnded={sessionEnded} />}
       {term && <ClassPanel classes={classes} lastRead={lastRead} language={language} t={t} run={run} />}
+      {term && <MessagePanel latest={talks} language={language} t={t} run={run} />}
       <AccountPanel language={language} t={t} run={run} />
     </main>
   );
@@ -349,6 +353,7 @@ function ClassPanel({ classes, lastRead, language, t, run }: {
       <h2>{t("adminClasses")}</h2>
       <p>{classes.length ? t("adminClassTotal", { count: String(classes.length) }) : t("adminNoClasses")}</p>
       {classes.length > 0 && <ReadStatus classes={classes} lastRead={lastRead} language={language} t={t} />}
+      {classes.length > 0 && <TeacherStatus classes={classes} t={t} />}
       {skipped.length > 0 && (
         <div className="result">
           <p className="warning">{t("adminSkipped")}</p>
@@ -375,6 +380,11 @@ function ClassPanel({ classes, lastRead, language, t, run }: {
           save: "adminSaveClasses", saved: "adminClassesSaved",
         }}
         check={adminApi.checkClasses} save={adminApi.importClasses} t={t} run={run}
+        notes={({ without_teacher: count }) => (
+          count === null
+            ? <p>{t("adminFileNoTeachers")}</p>
+            : count > 0 && <p>{t("adminFileWithoutTeacher", { count: String(count) })}</p>
+        )}
       />
     </section>
   );

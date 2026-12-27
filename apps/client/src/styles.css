@@ -18,7 +18,12 @@ button[aria-disabled="true"] { opacity: .6; cursor: progress; }
 header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; padding: .75rem 1rem; border-block-end: 1px solid var(--line); }
 .brand { font-size: 1.2rem; }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
-.user { max-width: 10rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.actions .user { max-width: 10rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pages { display: flex; gap: .5rem; padding: .5rem 1rem; border-block-end: 1px solid var(--line); }
+.pages button { flex: 1; }
+.pages button[aria-current] { background: #dfeadb; border-color: var(--green); font-weight: 600; cursor: default; }
+.count { display: inline-block; min-width: 1.6rem; padding: 0 .4rem; border-radius: 1rem; background: #a63a00; color: white; font-size: .85rem; font-weight: 600; text-align: center; }
+.spoken { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .notice { margin: .75rem 1rem; padding: .6rem .9rem; border-radius: .6rem; background: #fbe9d0; color: #5e3700; }
 
 .welcome { margin: auto; padding: 1.5rem; max-width: 32rem; text-align: center; display: grid; gap: 1rem; justify-items: center; }
@@ -35,19 +40,37 @@ header { display: flex; flex-wrap: wrap; align-items: center; justify-content: s
 .message ul { padding-inline-start: 1.2rem; margin-block-start: .4rem; }
 .message a { color: var(--green); font-weight: 600; text-underline-offset: .2em; }
 .message small { display: block; color: #49635b; }
+.message.user small { color: #dcebe0; }
+.message .written { white-space: pre-wrap; }
+
+.view-heading { display: flex; align-items: center; gap: .75rem; padding: .6rem 1rem; border-block-end: 1px solid var(--line); }
+.view-heading > div { min-width: 0; overflow-wrap: anywhere; }
+.view-heading h1 { margin: 0; font-size: 1.1rem; line-height: 1.4; }
+.view-heading h1:focus { outline: none; }
+.view-heading small { display: block; color: #49635b; }
+.choose-child { padding: .75rem 1rem 0; }
+.conversations { flex: 1; min-height: 0; overflow-y: auto; padding: 1rem; }
+.conversations > .notice { margin: 0 0 .75rem; }
+.conversations ul { list-style: none; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem; }
+.conversations li button { width: 100%; padding: .6rem 1rem; display: grid; grid-template-columns: minmax(0, 1fr); text-align: start; overflow-wrap: anywhere; }
+.conversations li button:disabled { cursor: default; background: none; border-style: dashed; }
+.conversations small { color: #49635b; }
+.conversations .preview { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .composer { border-block-start: 1px solid var(--line); padding: .75rem 1rem max(.75rem, env(safe-area-inset-bottom)); display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: .75rem; }
 fieldset { border: 0; margin: 0; padding: 0; min-width: 0; display: flex; flex-wrap: wrap; gap: .5rem; }
 legend { padding: 0; margin-block-end: .25rem; font-size: .9rem; color: #49635b; }
 .child { position: relative; cursor: pointer; }
 .child input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
-.child span { display: flex; align-items: center; min-height: 2.75rem; padding: 0 1rem; border: 1px solid var(--line); border-radius: 2rem; background: var(--card); }
+.child > span { display: flex; align-items: center; gap: .4rem; min-height: 2.75rem; padding: 0 1rem; border: 1px solid var(--line); border-radius: 2rem; background: var(--card); }
 .child input:checked + span { background: #dfeadb; border-color: var(--green); font-weight: 600; }
 .child input:focus-visible + span { outline: 3px solid #ab6200; outline-offset: 2px; }
 .quick { display: flex; flex-wrap: wrap; gap: .5rem; }
 .quick button { border-color: var(--green); color: var(--green); font-weight: 600; }
 .write { flex-basis: 100%; min-width: 0; display: flex; gap: .5rem; }
-.write input { flex: 1; min-width: 0; min-height: 2.75rem; padding: .3rem .9rem; font: inherit; color: inherit; background: white; border: 1px solid #87998b; border-radius: .6rem; }
+.write input, .write textarea { flex: 1; min-width: 0; min-height: 2.75rem; padding: .3rem .9rem; font: inherit; color: inherit; background: white; border: 1px solid #87998b; border-radius: .6rem; }
+.write textarea { resize: none; field-sizing: content; max-height: 10rem; }
+.write button { align-self: end; }
 .composer .primary { padding-inline: 1.4rem; }
 .primary[aria-disabled="true"] { cursor: default; }
 
@@ -83,6 +106,11 @@ legend { padding: 0; margin-block-end: .25rem; font-size: .9rem; color: #49635b;
 .admin summary::before { content: "\25BE"; margin-inline-end: .4rem; }
 .check { display: flex; align-items: center; gap: .6rem; min-height: 2.75rem; cursor: pointer; }
 .admin .check input { flex: none; min-height: 0; width: 1.25rem; height: 1.25rem; accent-color: var(--green); }
+.talks li { padding-block-start: .6rem; border-block-start: 1px solid var(--line); }
+.talks li > span { flex: 1 1 18rem; }
+.review { width: 100%; max-height: 60dvh; overflow-y: auto; }
+.review .message { justify-self: start; }
+.review .message.user { justify-self: end; }
 .enrollment { display: grid; gap: .6rem; justify-items: start; }
 .enrollment code { font-size: 1.3rem; font-weight: 600; letter-spacing: .08em; user-select: all; }
 .choices { display: flex; flex-wrap: wrap; gap: .5rem; }

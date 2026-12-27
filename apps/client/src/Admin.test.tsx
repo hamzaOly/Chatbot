@@ -1,7 +1,8 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import type { Family } from "./adminApi";
+import type { ClassInfo, Family, StoredConversation } from "./adminApi";
 import { matchesFamily, rowRanges } from "./Admin";
+import { NO_MESSAGES } from "./api";
 import { App } from "./App";
 import { formatTime, translate } from "./i18n";
 import ar from "./locales/ar.json";
@@ -13,6 +14,11 @@ const FAMILY: Family = {
   children: [{ student_id: 11, name: "Maya Sami Omar Fakename", grade: "5", section: "B" }],
   members: [{ user_id: 3, email: "p***@example.test" }],
 };
+const CLASS: ClassInfo = {
+  class_id: 1, grade: "5", section: "B", subject: "Math", joined: 0, skipped_families: [], outdated: false,
+  teacher: "Fake Teacher", teacher_email: "teacher@example.test", teacher_active: true,
+};
+const NO_TALKS = { total: 0, waiting: 0, conversations: [], more: false };
 const CHANGES = { added: 2, moved: 1, unchanged: 3, removed: 1, removed_from_families: 1 };
 let role: string;
 let replies: Record<string, unknown>;
@@ -25,6 +31,7 @@ beforeEach(() => {
   calls = [];
   replies = {
     "GET /admin/term": TERM, "GET /admin/families": [FAMILY], "GET /admin/classes": [], "GET /admin/last-read": null,
+    "POST /admin/conversations/find": NO_TALKS, "GET /messages/status": NO_MESSAGES,
   };
   window.google = { accounts: { id: { initialize: vi.fn(), renderButton: vi.fn() } } };
   vi.stubGlobal("confirm", vi.fn(() => true));
@@ -35,7 +42,7 @@ beforeEach(() => {
     if (path === "/children") return new Response("[]");
     const reply = key in replies ? replies[key] : { done: true };
     if (reply instanceof Response) return reply;
-    return new Response(JSON.stringify(reply));
+    return new Response(JSON.stringify(typeof reply === "function" ? reply(init.body) : reply));
   });
 });
 
@@ -166,11 +173,11 @@ test("siblings are found by their father, confirmed, and linked in one step", as
 
 test("class links are saved after confirmation, and classes that failed are listed", async () => {
   replies["GET /admin/classes"] = [
-    { class_id: 1, grade: "5", section: "B", subject: "Math", joined: 2, skipped_families: [], outdated: true },
-    { class_id: 2, grade: "5", section: "B", subject: "Science", joined: 0, skipped_families: [4, 7], outdated: true },
+    { ...CLASS, joined: 2, outdated: true },
+    { ...CLASS, class_id: 2, subject: "Science", skipped_families: [4, 7], outdated: true },
   ];
   replies["POST /admin/classes/check"] = {
-    problems: [{ row: 3, codes: ["code_mismatch"], same_as_row: null }], changes: null };
+    problems: [{ row: 3, codes: ["code_mismatch"], same_as_row: null }], changes: null, without_teacher: null };
   render(<App />);
   await screen.findByText(translate("ar", "adminSkippedClass", { subject: "Science", grade: "5", section: "B", ids: "4, 7" }));
   screen.getByText(translate("ar", "adminClassSection", { grade: "5", section: "B", subjects: `Math (2)${ar.listSeparator}Science (0)` }));
@@ -180,20 +187,19 @@ test("class links are saved after confirmation, and classes that failed are list
   await screen.findByText(translate("ar", "adminRow", { text: ar.row_code_mismatch, count: "1", rows: "3" }));
   expect(button(ar.adminSaveClasses).disabled).toBe(true);
 
-  replies["POST /admin/classes/check"] = { problems: [], changes: { added: 1, updated: 2, unchanged: 3, removed: 4 } };
+  replies["POST /admin/classes/check"] = {
+    problems: [], changes: { added: 1, updated: 2, unchanged: 3, removed: 4 }, without_teacher: 5 };
   await waitFor(() => expect(screen.getByRole("main").getAttribute("aria-busy")).toBe("false"));
   fireEvent.click(button(ar.adminCheckClasses));
   await screen.findByText(translate("ar", "adminClassChanges", { added: "1", updated: "2", unchanged: "3", removed: "4" }));
+  screen.getByText(translate("ar", "adminFileWithoutTeacher", { count: "5" }));
   fireEvent.click(button(ar.adminSaveClasses));
   await screen.findByText(ar.adminClassesSaved);
   expect(called("POST /admin/classes/import?added=1&updated=2&unchanged=3&removed=4")!.body).toBe(file);
 });
 
 test("the last read shows its time, the classes that missed it, and what families do not see", async () => {
-  const item = { grade: "5", section: "B", joined: 0, skipped_families: [] };
-  replies["GET /admin/classes"] = [
-    { ...item, class_id: 1, subject: "Math", outdated: false }, { ...item, class_id: 2, subject: "Science", outdated: true },
-  ];
+  replies["GET /admin/classes"] = [CLASS, { ...CLASS, class_id: 2, subject: "Science", outdated: true }];
   const first = render(<App />);
   await screen.findByText(ar.adminNeverRead);
   expect(screen.queryByText(translate("ar", "adminOutdated", { count: "1" }))).toBeNull();
@@ -215,6 +221,85 @@ test("the last read shows its time, the classes that missed it, and what familie
   expect(screen.queryByText(translate("ar", "adminUnlinkedCourses", { count: "0" }))).toBeNull();
 });
 
+test("classes and teachers that families cannot write to are listed", async () => {
+  const other = { ...CLASS, teacher: "", teacher_email: "other@example.test", teacher_active: false };
+  replies["GET /admin/classes"] = [
+    CLASS, { ...CLASS, class_id: 2, subject: "Art", teacher: "", teacher_email: "", teacher_active: false },
+    { ...other, class_id: 3, subject: "Science" }, { ...other, class_id: 4, subject: "Science", grade: "7", section: "A" },
+  ];
+  const first = render(<App />);
+  await screen.findByText(translate("ar", "adminWithoutTeacher", { count: "1" }));
+  screen.getByText("Art 5 B");
+  // Both classes belong to one teacher, who is counted once.
+  screen.getByText(translate("ar", "adminInactiveTeachers", { count: "1" }));
+  screen.getByText("other@example.test");
+  screen.getByText(`Science 5 B${ar.listSeparator}Science 7 A`);
+  expect(screen.queryByText("teacher@example.test")).toBeNull();
+  first.unmount();
+
+  replies["GET /admin/classes"] = [{ ...CLASS, teacher: "", teacher_email: "", teacher_active: false }];
+  render(<App />);
+  await screen.findByText(ar.adminNoTeachers);
+  replies["POST /admin/classes/check"] = {
+    problems: [], changes: { added: 0, updated: 0, unchanged: 1, removed: 0 }, without_teacher: null };
+  fireEvent.change(screen.getByLabelText(ar.adminClassFile), { target: { files: [new File(["fake"], "classes.xlsx")] } });
+  fireEvent.click(button(ar.adminCheckClasses));
+  await screen.findByText(ar.adminFileNoTeachers);
+});
+
+test("a conversation is found by student, and opened only after a confirmation", async () => {
+  const waiting: StoredConversation = {
+    conversation_id: 4, student: "Maya Fakename", grade: "5", section: "B", subject: "Math", teacher: "Fake Teacher",
+    messages: 3, last_at: "2027-03-01T12:00:00Z", waiting_since: "2027-03-01T09:00:00Z",
+  };
+  const answered = { ...waiting, conversation_id: 5, student: "Omar Fakename", teacher: "", waiting_since: null };
+  replies["POST /admin/conversations/find"] = (body: string) => {
+    const found = JSON.parse(body).name === "omar" ? [answered] : JSON.parse(body).name ? [] : [waiting, answered];
+    return { total: 2, waiting: 1, conversations: found, more: found.length > 1 };
+  };
+  replies["POST /admin/conversations/5/open"] = {
+    student: "Omar Fakename", grade: "5", section: "B", subject: "Math", teacher: "", can_write: false, older_hidden: false,
+    messages: [
+      { message_id: 1, from_teacher: false, mine: false, sender: "Google Parent", text: "Private words", sent_at: "2027-03-01T09:00:00Z" },
+      { message_id: 2, from_teacher: true, mine: false, sender: null, text: "Private answer", sent_at: "2027-03-01T12:00:00Z" },
+    ],
+  };
+  render(<App />);
+  await screen.findByText(translate("ar", "adminMessageTotal", { total: "2", waiting: "1" }));
+  const line = (item: StoredConversation) => translate("ar", "adminConversation", {
+    name: item.student, grade: "5", section: "B", subject: "Math", teacher: item.teacher || "-", count: "3" });
+  screen.getByText(line(waiting));
+  screen.getByText(translate("ar", "adminWaiting", { time: formatTime("ar", waiting.waiting_since!) }));
+  screen.getByText(translate("ar", "adminAnswered", { time: formatTime("ar", answered.last_at) }));
+  screen.getByText(ar.adminMoreMessages);
+
+  const input = screen.getByLabelText(ar.adminMessageFind);
+  const search = async (name: string) => {
+    await waitFor(() => expect(screen.getByRole("main").getAttribute("aria-busy")).toBe("false"));
+    fireEvent.change(input, { target: { value: name } });
+    fireEvent.submit(input.closest("form")!);
+  };
+  await search("nobody");
+  await screen.findByText(ar.adminNotFound);
+  await search("omar");
+  await screen.findByText(line(answered));
+  await waitFor(() => expect(screen.queryByText(line(waiting))).toBeNull());
+
+  await waitFor(() => expect(screen.getByRole("main").getAttribute("aria-busy")).toBe("false"));
+  const open = screen.getByRole("button", { name: ar.adminOpenConversation, hidden: true });
+  vi.mocked(window.confirm).mockReturnValue(false);
+  fireEvent.click(open);
+  expect(called("POST /admin/conversations/5/open")).toBeUndefined();
+  vi.mocked(window.confirm).mockReturnValue(true);
+  fireEvent.click(open);
+  await screen.findByText("Private words");
+  expect(window.confirm).toHaveBeenLastCalledWith(ar.adminConfirmOpen);
+  screen.getByText(`${ar.sideFamily}: Google Parent`);
+  screen.getByText(ar.sideTeacher);
+  fireEvent.click(screen.getByRole("button", { name: ar.adminClose, hidden: true }));
+  expect(screen.queryByText("Private words")).toBeNull();
+});
+
 test("removals and a new link need confirmation, and a locked family can be unlocked", async () => {
   replies["GET /admin/families"] = [{ ...FAMILY, locked: true }];
   replies["POST /admin/families/7/link"] = { family_id: 7, link: "http://localhost:8000/#invite=second" };
@@ -224,7 +309,7 @@ test("removals and a new link need confirmation, and a locked family can be unlo
   const removeMember = screen.getByRole("button", { name: `${ar.adminRemove}: p***@example.test`, hidden: true });
   const replace = screen.getByRole("button", { name: ar.adminReplace, hidden: true });
   for (const item of [removeChild, removeMember, replace]) fireEvent.click(item);
-  expect(calls.some((call) => call.key.startsWith("POST"))).toBe(false);
+  expect(calls.some((call) => call.key.startsWith("POST /admin/families"))).toBe(false);
 
   vi.mocked(window.confirm).mockReturnValue(true);
   for (const [item, key] of [

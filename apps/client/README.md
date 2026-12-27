@@ -1,24 +1,30 @@
 # School Assistant Client
 
-The React chat for parents. Arabic is the default language, and English is one click away. The Android app will package the same code with Capacitor later in milestone 2.6.
+The React app for parents, teachers, and the administrator. Arabic is the default language, and English is one click away. The Android app will package the same code with Capacitor later in milestone 2.6.
 
 | File | Purpose |
 |---|---|
-| [src/App.tsx](src/App.tsx) | Checks the session and switches between sign-in and chat. |
+| [src/App.tsx](src/App.tsx) | Checks the session and switches between sign-in and the pages that the account may open: the dashboard, the chat, and the messages from families. |
 | [src/SignIn.tsx](src/SignIn.tsx) | Shows the Google button with a one-time nonce from the server. |
 | [src/Chat.tsx](src/Chat.tsx) | The conversation: child selection, quick questions, typed questions, and answers. |
 | [src/understand.ts](src/understand.ts) | Keyword rules that find the topic and the child in a typed question. |
+| [src/Messages.tsx](src/Messages.tsx) | Messages with teachers: a child's teachers, the teacher's list of conversations, and one conversation. |
+| [src/ChildPicker.tsx](src/ChildPicker.tsx) | Chooses a child and shows how many new messages are about each one. |
+| [src/refresh.ts](src/refresh.ts) | Asks the server again while the page is visible, and lets the phone's Back button close one view. |
 | [src/Invitation.tsx](src/Invitation.tsx) | The family invitation: type a child's full name and see who is confirmed. |
 | [src/Admin.tsx](src/Admin.tsx), [src/adminApi.ts](src/adminApi.ts) | The administrator's dashboard: term, student list, siblings by father's name, families, class links, the last read of posts, and account deletion. |
+| [src/AdminMessages.tsx](src/AdminMessages.tsx) | The dashboard's conversations with their waiting times, and the classes that families cannot write to. |
 | [src/Enrollment.tsx](src/Enrollment.tsx) | Joining a child's Classroom classes, one subject at a time. |
 | [src/invite.ts](src/invite.ts) | Takes the invitation out of the address and keeps it for this tab only. |
 | [src/api.ts](src/api.ts) | Calls to the backend. The session stays in an HTTP-only cookie. |
 | [src/google.ts](src/google.ts) | Loads Google Identity Services. |
 | [src/i18n.ts](src/i18n.ts) | Language choice, text lookup, and dates. |
 | [src/locales/](src/locales/) | Interface text and recognized words. `ar.json` is the only repository file that contains Arabic. |
-| [src/App.test.tsx](src/App.test.tsx), [src/Invitation.test.tsx](src/Invitation.test.tsx), [src/Admin.test.tsx](src/Admin.test.tsx) | Tests with simulated server and Google replies. |
+| [src/App.test.tsx](src/App.test.tsx), [src/Invitation.test.tsx](src/Invitation.test.tsx), [src/Enrollment.test.tsx](src/Enrollment.test.tsx), [src/Messages.test.tsx](src/Messages.test.tsx), [src/Admin.test.tsx](src/Admin.test.tsx) | Tests with simulated server and Google replies. |
 
 The chat answers two questions: what a child studied, and what the homework is. It has no language model. Keyword rules read typed text inside the browser, and the text is never sent to the server. A child is found by full name or first name, and a name alone selects the child and asks for the topic. Answers are built from the posts, status, and dates that the server returns. They list posts by subject, name the subjects that could not be checked, and show the time of the last update.
+
+A parent opens the messages with a button, or by typing that they want to write to the teacher. Unlike questions, messages go to the server and are kept. An open conversation asks for new messages every 15 seconds, and lists and counts are renewed every 30 seconds. Text that was not sent stays in memory until the session ends.
 
 ## Build and Test
 
@@ -33,7 +39,7 @@ npm run build
 
 ## Run Locally
 
-This uses real Google sign-in and the families and posts in the local database. Import a list of invented students and [create a family link](../api/README.md#manage-family-links) first. An account without a family sees no children. To fill in lessons and homework, import invented class links and run the [trial read](../api/README.md#try-it-without-google) shortly before asking.
+This uses real Google sign-in and the families and posts in the local database. Import a list of invented students and [create a family link](../api/README.md#manage-family-links) first. An account without a family sees no children. To fill in lessons and homework, import invented class links and run the [trial read](../api/README.md#try-it-without-google) shortly before asking. The API README has the steps for [trying the messages](../api/README.md#messages-between-families-and-teachers).
 
 Build the client first, then run from `apps/api`:
 

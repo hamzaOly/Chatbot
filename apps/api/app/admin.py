@@ -1,4 +1,4 @@
-"""Administrator routes for the term, the student list, families, class links, the last read, and account deletion."""
+"""Administrator routes for the term, students, families, classes, the last read, messages, and account deletion."""
 
 from datetime import date
 from typing import Annotated, Any
@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 from .auth import NO_STORE, Auth, SignedInUser
 from .classes import ClassChanges, Classes
 from .families import MAX_SEATS, Families, FamilyError, family_link
+from .messages import ConversationInfo, FoundConversations, Messages, RowId
 from .posts import last_read
 from .student_list import (
     MAX_FILE_BYTES, Changes, StudentListError, StudentLists, check_rows, count_sections, read_rows,
@@ -36,6 +37,11 @@ class FindRequest(BaseModel):
     name: str = Field(min_length=1, max_length=200)
 
 
+class ConversationSearch(BaseModel):
+    # Empty for the conversations that wait longest for an answer.
+    name: str = Field(default="", max_length=200)
+
+
 class AccountRequest(BaseModel):
     email: str = Field(min_length=3, max_length=320)
 
@@ -58,7 +64,7 @@ def _refused(error: StudentListError | FamilyError) -> HTTPException:
     return HTTPException(status_code=409, detail={"code": error.code}, headers=NO_STORE)
 
 
-def admin_router(families: Families, classes: Classes, auth: Auth) -> APIRouter:
+def admin_router(families: Families, classes: Classes, messages: Messages, auth: Auth) -> APIRouter:
     lists = StudentLists(families.cipher, families.names, families.sessions)
 
     def no_store(response: Response) -> None:
@@ -143,6 +149,7 @@ def admin_router(families: Families, classes: Classes, auth: Auth) -> APIRouter:
             return {
                 "problems": checked.problems,
                 "changes": None if checked.problems else classes.preview(checked.classes),
+                "without_teacher": checked.without_teacher,
             }
 
         try:
@@ -219,6 +226,18 @@ def admin_router(families: Families, classes: Classes, auth: Auth) -> APIRouter:
     @router.post("/families/{family_id}/members/{user_id}/remove")
     def remove_member(family_id: int, user_id: int, admin: Admin) -> Any:
         return change(families.remove_member, family_id, user_id, admin.user_id)
+
+    @router.post("/conversations/find")
+    def find_conversations(body: ConversationSearch) -> FoundConversations:
+        return messages.find(body.name)
+
+    # Opening is recorded, so it is a change and needs the request's origin.
+    @router.post("/conversations/{conversation_id}/open")
+    def open_conversation(conversation_id: RowId, admin: Admin) -> ConversationInfo:
+        found = messages.review(conversation_id, admin.user_id)
+        if found is None:
+            raise HTTPException(status_code=409, detail={"code": "no_conversation"}, headers=NO_STORE)
+        return found
 
     @router.post("/accounts/find")
     def find_accounts(body: AccountRequest) -> Any:

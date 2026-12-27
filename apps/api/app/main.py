@@ -1,4 +1,4 @@
-"""FastAPI entry point for sign-in, families, reader accounts, the Classroom probe, and lesson and homework answers."""
+"""FastAPI entry point for sign-in, families, messages, reader accounts, and lesson and homework answers."""
 
 import os
 from collections.abc import Mapping
@@ -6,15 +6,18 @@ from dataclasses import dataclass
 from secrets import compare_digest
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, HTTPException, Response
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from .admin import admin_router
-from .auth import Auth, SignedInUser, auth_from_environment, auth_router
+from .auth import NO_STORE, Auth, SignedInUser, auth_from_environment, auth_router
 from .classes import Classes, classes_router
 from .classroom import ClassroomPost, ClassroomReadError, ClassroomReader
 from .families import Families, FamilyGrants, families_for, family_router
 from .homework import HomeworkAnswer, HomeworkAnswers
+from .messages import Messages, messages_router
 from .posts import StoredPosts
 from .reader_accounts import ReaderLinking, reader_account_router, reader_linking_from_environment
 
@@ -44,13 +47,20 @@ def create_app(
     app = FastAPI(title="Al Safwa School Assistant")
     bearer = HTTPBearer(auto_error=False)
 
+    @app.exception_handler(RequestValidationError)
+    def invalid_request(_: Request, error: RequestValidationError) -> JSONResponse:
+        # The standard answer repeats what was sent. That may be a private message, or text that cannot be encoded.
+        problems = [{key: item[key] for key in ("type", "loc", "msg")} for item in error.errors()]
+        return JSONResponse({"detail": problems}, status_code=422, headers=NO_STORE)
+
     if auth is not None:
         app.include_router(auth_router(auth))
         if families is not None:
             app.include_router(family_router(families, auth))
-            classes = Classes(families)
+            classes, messages = Classes(families), Messages(families)
             app.include_router(classes_router(classes, auth))
-            app.include_router(admin_router(families, classes, auth))
+            app.include_router(messages_router(messages, auth))
+            app.include_router(admin_router(families, classes, messages, auth))
 
     if reader_linking is not None:
         admin = auth.require_admin if auth is not None else None

@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { NO_MESSAGES } from "./api";
 import { App } from "./App";
 import { translate } from "./i18n";
 import ar from "./locales/ar.json";
@@ -18,7 +19,7 @@ beforeEach(() => {
   replies = {
     "GET /me": { user_id: 1, role: "parent", name: null }, "GET /children": CHILDREN,
     "GET /children/1/classes": [item(11, "Math"), item(12, "Science")],
-    "GET /children/2/classes": [],
+    "GET /children/2/classes": [], "GET /messages/status": NO_MESSAGES, "GET /teacher/conversations": [],
   };
   window.google = { accounts: { id: { initialize: vi.fn(), renderButton: vi.fn() } } };
   vi.stubGlobal("fetch", async (path: string, init: RequestInit = {}) => {
@@ -107,6 +108,13 @@ test("joining starts by itself after the family confirmed its children", async (
   window.location.hash = "#invite=fake-value";
   replies["POST /family/invitation"] = { status: "member", children: ["Maya Fakename"], seats_left: 0, attempts_left: null };
   render(<App />);
+  replies["GET /messages/status"] = { ...NO_MESSAGES, teaches: true };
   await press(ar.continueToChat);
   await screen.findByText(ar.enrollInstall);
+  // Returning to the chat from another page does not start it again.
+  await press(ar.openMessages);
+  await screen.findByText(ar.inboxNone);
+  await press(ar.openChat);
+  await screen.findByText(ar.greeting);
+  expect(screen.queryByText(ar.enrollInstall)).toBeNull();
 });

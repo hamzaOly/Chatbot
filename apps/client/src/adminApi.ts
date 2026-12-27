@@ -1,4 +1,4 @@
-import { request } from "./api";
+import { request, type Conversation } from "./api";
 
 export interface SectionCount { grade: string; section: string; students: number }
 export interface Term { name: string; starts_on: string; ends_on: string; sections: SectionCount[] }
@@ -21,12 +21,29 @@ export interface ClassInfo {
   class_id: number; grade: string; section: string; subject: string; joined: number; skipped_families: number[];
   /** Its posts were not read at the latest scheduled time. */
   outdated: boolean;
+  /** The teacher as the class links file names them. Both are empty without an email in the file. */
+  teacher: string; teacher_email: string;
+  /** The teacher has opened the app, so families can write to them. */
+  teacher_active: boolean;
 }
 export interface LastRead {
   finished_at: string; status: "succeeded" | "partial" | "failed"; failed_accounts: number[]; unlinked_courses: number;
 }
 export interface ClassChanges { added: number; updated: number; unchanged: number; removed: number }
-export interface CheckedClasses { problems: RowProblem[]; changes: ClassChanges | null }
+export interface CheckedClasses {
+  problems: RowProblem[]; changes: ClassChanges | null;
+  /** Null when the file has no teacher emails, which leaves the saved teachers as they are. */
+  without_teacher: number | null;
+}
+export interface StoredConversation {
+  conversation_id: number; student: string; grade: string; section: string; subject: string; teacher: string;
+  messages: number; last_at: string;
+  /** The first message that the teacher has not answered yet. */
+  waiting_since: string | null;
+}
+export interface FoundConversations {
+  total: number; waiting: number; conversations: StoredConversation[]; more: boolean;
+}
 export interface Account {
   user_id: number; role: string; status: string; last_sign_in_at: string | null; family_ids: number[];
 }
@@ -48,6 +65,9 @@ export const adminApi = {
   checkClasses: (file: Blob) => request<CheckedClasses>("/admin/classes/check", "POST", file),
   importClasses: (file: Blob, expected: ClassChanges) =>
     request<unknown>(`/admin/classes/import?${query(expected)}`, "POST", file),
+  findConversations: (name: string) =>
+    request<FoundConversations>("/admin/conversations/find", "POST", { name }),
+  openConversation: (id: number) => request<Conversation>(`/admin/conversations/${id}/open`, "POST"),
   findFathers: (name: string) => request<Father[]>("/admin/fathers/find", "POST", { name }),
   findStudents: (name: string) => request<FoundStudent[]>("/admin/students/find", "POST", { name }),
   findAccounts: (email: string) => request<Account[]>("/admin/accounts/find", "POST", { email }),

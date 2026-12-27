@@ -1,4 +1,4 @@
-"""Compare student names despite common spelling differences, without storing them readable."""
+"""Compare names and emails despite common spelling differences, without storing them readable."""
 
 import hashlib
 import hmac
@@ -57,6 +57,14 @@ def father_names(full_name: str) -> list[str]:
     return names[1:]
 
 
+def email_key(email: str) -> str:
+    """One form for all spellings of an address. Gmail ignores dots and everything after a plus sign."""
+    local, _, domain = email.strip().casefold().rpartition("@")
+    if domain in ("gmail.com", "googlemail.com"):
+        local, domain = local.partition("+")[0].replace(".", ""), "gmail.com"
+    return f"{local}@{domain}"
+
+
 def is_plausible_name(text: str) -> bool:
     """Letters, marks, and simple separators only. This keeps numbers out of the name column."""
     return all(
@@ -67,7 +75,7 @@ def is_plausible_name(text: str) -> bool:
 
 @dataclass(frozen=True)
 class NameIndex:
-    """Turns a name into a keyed hash. Without the key, a guessed name cannot be tested."""
+    """Turns a name or an email into a keyed hash. Without the key, a guess cannot be tested."""
 
     key: bytes = field(repr=False)
 
@@ -75,8 +83,15 @@ class NameIndex:
         if len(self.key) < MINIMUM_KEY_LENGTH:
             raise SecretKeyError("The name lookup key is too short.")
 
+    def _digest(self, value: str) -> str:
+        return hmac.new(self.key, value.encode("utf-8"), hashlib.sha256).hexdigest()
+
     def hash(self, name: str) -> str:
-        return hmac.new(self.key, normalize(name).encode("utf-8"), hashlib.sha256).hexdigest()
+        return self._digest(normalize(name))
+
+    def email_hash(self, email: str) -> str:
+        """Never equal to a name's hash, because a normalized name has no @."""
+        return self._digest(email_key(email))
 
 
 def load_name_index() -> NameIndex:

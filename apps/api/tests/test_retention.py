@@ -102,7 +102,7 @@ class RetentionTests(FamilyCase):
         self.assertNotIn("old", actions)
         self.assertIn("recent", actions)
         self.assertEqual(event.details, {"students": 0, "families": 0, "accounts": 2, "audit_events": 1,
-                                         "class_links": 0, "class_posts": 0})
+                                         "class_links": 0, "class_posts": 0, "conversations": 0})
         self.assertEqual((self.count(UserSession), self.members(), self.child_count()), (0, [], 1))
 
     def test_posts_are_deleted_when_their_term_ends_or_is_replaced(self):

@@ -29,8 +29,11 @@ from .sync_measure import ACCOUNT_NUMBERS, BASE_URL, ClassroomApi, ReadFailed, R
 
 
 FIELDS = "nextPageToken,courses(id,name,section,enrollmentCode,alternateLink)"
-HEADINGS = ("Grade", "Section", "Subject", "Invite link", "Class code", "Classroom name (not imported)")
-WIDTHS = (8, 10, 28, 60, 14, 50)
+HEADINGS = (
+    "Grade", "Section", "Subject", "Invite link", "Class code", "Classroom name (not imported)", "Teacher name",
+    "Teacher email",
+)
+WIDTHS = (8, 10, 28, 60, 14, 50, 28, 34)
 UNCLEAR = PatternFill("solid", fgColor="FFF2B3")
 
 # Normalized Arabic words, as code points because repository files are in English.

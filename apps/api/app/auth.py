@@ -31,7 +31,8 @@ AMMAN = ZoneInfo("Asia/Amman")
 NONCE_LIFETIME = timedelta(minutes=10)
 SESSION_LIFETIMES = {
     "parent": timedelta(days=120),
-    # Staff session length is still open. It uses the administrator's length until decided.
+    # No account has this role yet. Teachers keep the parent role, and messages.py asks them to
+    # sign in again more often.
     "staff": timedelta(hours=12),
     "admin": timedelta(hours=12),
 }
@@ -89,6 +90,7 @@ class SignedInUser:
     user_id: int
     role: str
     session_id: int
+    signed_in_at: datetime
     expires_at: datetime
     from_cookie: bool
 
@@ -237,7 +239,8 @@ class Auth:
                 return None
             if stored.last_used_at is None or now - stored.last_used_at >= LAST_USED_INTERVAL:
                 stored.last_used_at = now
-            return SignedInUser(user.id, user.role, stored.id, stored.expires_at, from_cookie)
+            return SignedInUser(
+                user.id, user.role, stored.id, stored.signed_in_at, stored.expires_at, from_cookie)
 
     def sign_out(self, session_id: int) -> None:
         with self.sessions.begin() as session:

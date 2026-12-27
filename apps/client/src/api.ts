@@ -16,6 +16,34 @@ export interface TopicAnswer {
 export type Progress = "joined" | "skipped";
 export interface ChildClass { class_id: number; subject: string; status: Progress | null; link: string; code: string }
 
+export interface MessageStatus {
+  /** The account teaches a class now, so it has an inbox. */
+  teaches: boolean;
+  unread_as_teacher: number;
+  unread_by_child: Record<string, number>;
+}
+export const NO_MESSAGES: MessageStatus = { teaches: false, unread_as_teacher: 0, unread_by_child: {} };
+export interface SubjectTeacher {
+  class_id: number; subject: string; teacher: string;
+  /** The teacher has opened the app, so a message reaches them. */
+  active: boolean;
+  started: boolean; unread: number;
+}
+export interface Message {
+  message_id: number; from_teacher: boolean; mine: boolean;
+  /** Empty when the account has no name or was deleted. */
+  sender: string | null;
+  text: string; sent_at: string;
+}
+export interface Conversation {
+  student: string; grade: string; section: string; subject: string; teacher: string;
+  can_write: boolean; messages: Message[]; older_hidden: boolean;
+}
+export interface InboxItem {
+  conversation_id: number; student: string; grade: string; section: string; subject: string; unread: number;
+  last_text: string; last_from_teacher: boolean; last_at: string;
+}
+
 export interface InvitationReply {
   status:
     | "invalid" | "locked" | "accounts_full" | "first_child" | "known_child" | "member"
@@ -46,6 +74,13 @@ export async function request<T>(path: string, method = "GET", body?: unknown): 
   return (await response.json()) as T;
 }
 
+const child = (id: string) => `/children/${encodeURIComponent(id)}`;
+/** Each side reads a conversation and writes to it at one address. */
+export const conversationPath = {
+  family: (childId: string, classId: number) => `${child(childId)}/teachers/${classId}/messages`,
+  teacher: (id: number) => `/teacher/conversations/${id}`,
+};
+
 // The server keeps the session in an HTTP-only cookie, so no token passes through this code.
 export const api = {
   config: () => request<{ google_client_id: string }>("/client-config"),
@@ -57,9 +92,13 @@ export const api = {
   invitation: (invite: string) => request<InvitationReply>("/family/invitation", "POST", { invite }),
   familyName: (invite: string, name: string) =>
     request<InvitationReply>("/family/name", "POST", { invite, name }),
-  ask: (childId: string, topic: Topic) =>
-    request<TopicAnswer>(`/children/${encodeURIComponent(childId)}/${topic}`),
-  classes: (childId: string) => request<ChildClass[]>(`/children/${encodeURIComponent(childId)}/classes`),
+  ask: (childId: string, topic: Topic) => request<TopicAnswer>(`${child(childId)}/${topic}`),
+  classes: (childId: string) => request<ChildClass[]>(`${child(childId)}/classes`),
   setClass: (childId: string, classId: number, status: Progress) =>
-    request<unknown>(`/children/${encodeURIComponent(childId)}/classes/${classId}`, "POST", { status }),
+    request<unknown>(`${child(childId)}/classes/${classId}`, "POST", { status }),
+  messageStatus: () => request<MessageStatus>("/messages/status"),
+  teachers: (childId: string) => request<SubjectTeacher[]>(`${child(childId)}/teachers`),
+  inbox: () => request<InboxItem[]>("/teacher/conversations"),
+  conversation: (path: string) => request<Conversation>(path),
+  sendMessage: (path: string, text: string) => request<Conversation>(path, "POST", { text }),
 };

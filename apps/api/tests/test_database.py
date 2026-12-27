@@ -10,8 +10,8 @@ from sqlalchemy.exc import IntegrityError
 from app.crypto import TokenCipher
 from app.db import Base
 from app.models import (
-    AppUser, AuditEvent, ClassInvite, ClassPost, Family, FamilyChild, FamilyMember, OAuthState, ReaderAccount,
-    Section, Student, SyncRun, Term, UserSession,
+    AppUser, AuditEvent, ClassInvite, ClassPost, Conversation, ConversationRead, Family, FamilyChild, FamilyMember,
+    Message, OAuthState, ReaderAccount, Section, Student, SyncRun, Term, UserSession,
 )
 from db_support import TABLES, MigratedDatabaseCase
 
@@ -60,6 +60,15 @@ def class_invite():
 def class_post(kind="coursework", topic="homework", class_invite_id=1):
     return ClassPost(class_invite_id=class_invite_id, kind=kind, post_id="1", topic=topic,
                      published_at=datetime.now(UTC))
+
+
+def conversation(conversation_id=1):
+    return Conversation(id=conversation_id, family_id=1, student_id=1, subject="Math", subject_key="math")
+
+
+def message(message_id=1, sender=1, from_teacher=False, conversation_id=1):
+    return Message(id=message_id, conversation_id=conversation_id, sender_user_id=sender, from_teacher=from_teacher,
+                   encrypted_text=b"fake", sent_at=datetime.now(UTC))
 
 
 class DatabaseTests(MigratedDatabaseCase):
@@ -117,6 +126,9 @@ class DatabaseTests(MigratedDatabaseCase):
             "student in two families": [school(), [student(), family(), family(family_id=2)],
                                         FamilyChild(family_id=1, student_id=1),
                                         FamilyChild(family_id=2, student_id=1)],
+            "two conversations about one subject": [school(), [student(), family()], [conversation()], conversation(2)],
+            "conversation of a missing student": [school(), [family()], conversation()],
+            "message in a missing conversation": [[user()], message()],
         }
         for name, rows in cases.items():
             with self.subTest(name):
@@ -160,6 +172,30 @@ class DatabaseTests(MigratedDatabaseCase):
             self.assertIsNone(session.get(FamilyChild, (1, 1)))
             self.assertIsNone(session.get(FamilyMember, (1, 1)))
             self.assertIsNotNone(session.get(Family, 1))
+
+    def test_messages_outlive_accounts_and_are_deleted_with_the_student(self):
+        with self.sessions.begin() as session:
+            session.add_all([*school(), user(), user(user_id=2, subject="fake-teacher")])
+            session.flush()
+            invite = class_invite()
+            invite.teacher_user_id = 2
+            session.add_all([student(), family(), invite])
+            session.flush()
+            session.add(conversation())
+            session.flush()
+            session.add_all([message(), message(2, sender=2, from_teacher=True),
+                             ConversationRead(conversation_id=1, user_id=2, last_message_id=1)])
+        with self.sessions.begin() as session:
+            session.delete(session.get(AppUser, 1))
+            session.delete(session.get(AppUser, 2))
+        with self.sessions.begin() as session:
+            self.assertIsNone(session.get(ClassInvite, 1).teacher_user_id)
+            self.assertIsNone(session.get(ConversationRead, (1, 2)))
+            self.assertEqual([session.get(Message, number).sender_user_id for number in (1, 2)], [None, None])
+            session.delete(session.get(Student, 1))
+        with self.engine.connect() as connection:
+            for table in ("conversation", "message"):
+                self.assertEqual(connection.execute(text(f"SELECT count(*) FROM {table}")).scalar_one(), 0)
 
     def test_sync_run_defaults(self):
         with self.sessions.begin() as session:

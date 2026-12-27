@@ -83,15 +83,20 @@ class ClassFileTests(unittest.TestCase):
         self.assertEqual(stat.S_IMODE(self.path.stat().st_mode), 0o600)
         sheet = load_workbook(self.path).active
         self.assertEqual([cell.value for cell in sheet[2]],
-                         [None, None, "SUM", "https://classroom.google.com/c/FAKE2", None, "=SUM"])
+                         [None, None, "SUM", "https://classroom.google.com/c/FAKE2", None, "=SUM", None, None])
+        # The teacher's columns are for the owner to fill, so empty ones are not marked as unclear.
+        self.assertEqual([cell.fill.fill_type for cell in sheet[2]], ["solid", "solid", None, None, "solid", *[None] * 3])
         self.assertEqual(sheet["F2"].data_type, "s")
         self.assertEqual([cell.value for cell in sheet[3]], [
-            "5", "B", "Math", "https://classroom.google.com/c/FAKE1?cjc=fakemath", "fakemath", "Math 5 B"])
+            "5", "B", "Math", "https://classroom.google.com/c/FAKE1?cjc=fakemath", "fakemath", "Math 5 B", None, None])
 
         rows = read_rows(self.path.read_bytes())
         self.assertEqual([problem.row for problem in check_class_rows(rows).problems], [2])
         reviewed = check_class_rows([rows[0], *rows[2:]])
         self.assertEqual((reviewed.problems, [item.subject for item in reviewed.classes]), ([], ["Math", "Science"]))
+        filled = [*rows[2][1][:6], "Fake Teacher", "teacher@example.test"]
+        listed, = check_class_rows([rows[0], (2, filled)]).classes
+        self.assertEqual((listed.teacher, listed.teacher_email), ("Fake Teacher", "teacher@example.test"))
 
         self.assertEqual({request.method for request in self.requests}, {"GET"})
         self.assertEqual({request.url.path for request in self.requests}, {"/v1/courses"})

@@ -14,8 +14,8 @@ flowchart LR
 ```
 
 - React provides the chat and web admin dashboard. Capacitor packages the chat as an APK.
-- FastAPI verifies identity, role, and section grants, applies summary rules, and serves both clients.
-- PostgreSQL stores relationships, authorization, source content, summaries, and the search index. Restrict access to the verification records to authorized operations.
+- FastAPI verifies identity, role, and section grants, applies summary rules, and serves both clients. It also stores the messages between families and teachers. Open pages ask it for new ones, and there is no push channel yet.
+- PostgreSQL stores relationships, authorization, source content, messages, summaries, and the search index. Restrict access to the verification records to authorized operations.
 - Scheduled jobs read Classroom and Drive and update shared content. Scheduler and hosting choices remain open.
 
 The server resolves a parent question about a named child to an authorized section and time window, then reads structured Classroom content. For general school questions, it searches approved Drive documents. An external model may help formulate an answer under the [privacy rules](../security/PRIVACY_AND_ACCESS_CONTROL.md). The server controls citations and source links.

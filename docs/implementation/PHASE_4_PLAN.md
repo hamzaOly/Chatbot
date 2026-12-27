@@ -43,7 +43,7 @@ Posts are stored as readable text, because they are published to a whole class. 
 | 4.3 Scheduled reads | Run the read at the three approved times and report a failure. | Hosting |
 | 4.4 Weekly summary, holidays, and archive | Answer weekend questions with the week's summary, and keep the administrator's archive. | The owner's rule for holidays and for posts on Friday and Saturday |
 
-**Result of 4.1:** on 2026-12-27 the read was implemented in `app/sync.py` and the answers in `app/posts.py`. Migration `0005` is applied to `al_safwa_dev`, which kept its existing records. The synthetic lessons were removed from the local app. A trial command reads invented classes from a JSON file through the same code, without contacting Google. 205 API tests and 50 client tests pass (V-40, V-41). Nothing was installed.
+**Result of 4.1:** on 2026-12-27 the read was implemented in `app/sync.py` and the answers in `app/posts.py`. Migration `0005` is applied to `al_safwa_dev`, which kept its existing records. The synthetic lessons were removed from the local app. A trial command reads invented classes from a JSON file through the same code, without contacting Google. 205 API tests and 50 client tests pass (V-40, V-41). Nothing was installed. The owner then stored the invented posts with the trial command and asked about them in the chat, and it worked (V-42).
 
 ## Known Limits
 
@@ -53,7 +53,7 @@ Posts are stored as readable text, because they are published to a whole class. 
 
 ## Before the First Real Read
 
-- The class links file of the real classes is prepared and reviewed. The import accepts only sections that have students in the current list, so an invented list with the school's real sections is needed first.
+- The class links file of the real classes is prepared and reviewed. The owner adds each teacher's name and email in the same review. The import accepts only sections that have students in the current list, so an invented list with the school's real sections is needed first.
 - The published privacy policy says that Classroom content is stored on the school's server. Development runs on the owner's computer. The owner decides whether a short trial there is acceptable, and the trial's posts are deleted afterwards.
 
 ## Tests

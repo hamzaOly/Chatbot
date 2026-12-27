@@ -62,6 +62,19 @@ class NameTests(unittest.TestCase):
             with self.subTest(name):
                 self.assertEqual(father_names(arabic(name)), [arabic(part) for part in expected])
 
+    def test_only_spellings_of_the_same_email_address_match(self):
+        for first, second, same in (
+            (" Teacher@Example.test ", "teacher@example.test", True),
+            ("Fake.Teacher+school@GMAIL.com", "faketeacher@googlemail.com", True),
+            # Only Gmail is known to ignore dots and what follows a plus sign.
+            ("fake.teacher@example.test", "faketeacher@example.test", False),
+            ("teacher+school@example.test", "teacher@example.test", False),
+            ("teacher@gmail.com", "teacher@example.test", False),
+            ("teacher@gmail.com", "teacher@gmail.com.example.test", False),
+        ):
+            with self.subTest(first=first, second=second):
+                self.assertEqual(self.index.email_hash(first) == self.index.email_hash(second), same)
+
     def test_the_hash_depends_on_the_key_and_hides_both(self):
         other = NameIndex(b"o" * 32)
         self.assertNotEqual(self.index.hash("Maya"), other.hash("Maya"))

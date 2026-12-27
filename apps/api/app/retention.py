@@ -1,4 +1,4 @@
-"""Delete Classroom posts, student lists, families, class links, accounts, and audit events when they are due."""
+"""Delete Classroom posts, student lists, families, messages, class links, accounts, and audit events when due."""
 
 import argparse
 from collections.abc import Callable, Sequence
@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from .auth import AMMAN
 from .db import make_engine, make_session_factory
-from .models import AppUser, AuditEvent, ClassInvite, ClassPost, Family, Student, Term
+from .models import AppUser, AuditEvent, ClassInvite, ClassPost, Conversation, Family, Student, Term
 
 
 # The periods promised in docs/security/PRIVACY_POLICY_DRAFT.md. Change both together.
@@ -33,6 +33,7 @@ class Due:
     audit_events: int
     class_links: int = 0
     class_posts: int = 0
+    conversations: int = 0
 
 
 @dataclass
@@ -87,6 +88,10 @@ class Retention:
             .execution_options(synchronize_session=False)
         )
 
+        # Counted before the students are deleted, which would delete their conversations too.
+        conversations = remove(
+            Conversation, Conversation.student_id.in_(select(Student.id).where(Student.term_id.in_(terms))))
+
         # Members, confirmed children, enrollment progress, and sessions are deleted with their family, student, or account.
         return Due(
             families=remove(Family, Family.id.in_(families)),
@@ -98,6 +103,7 @@ class Retention:
             audit_events=remove(AuditEvent, AuditEvent.created_at < now - AUDIT_EVENT),
             class_links=remove(ClassInvite, ClassInvite.term_id.in_(terms)),
             class_posts=posts,
+            conversations=conversations,
         )
 
 
@@ -118,7 +124,8 @@ def main(
     due = retention.preview()
     say(f"Due for deletion: {due.students} students, {due.families} families, "
         f"{due.accounts} accounts, {due.audit_events} audit events, "
-        f"{due.class_links} class links, {due.class_posts} Classroom posts.")
+        f"{due.class_links} class links, {due.class_posts} Classroom posts, "
+        f"{due.conversations} conversations with teachers.")
     if args.command == "check" or not any(asdict(due).values()):
         say("Nothing was deleted.")
         return 0

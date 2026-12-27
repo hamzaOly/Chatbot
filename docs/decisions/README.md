@@ -288,7 +288,8 @@ request. A web request that changes state with the cookie must carry the assista
 origin, which blocks cross-site requests in addition to SameSite=Lax.
 
 Administrator and staff sessions last 12 hours, and only parent sessions can be extended.
-Staff session length is still open and uses the administrator's length until decided. A
+Staff session length is still open and uses the administrator's length until decided.
+Teachers have parent sessions with an [extra check](#a-recent-sign-in-for-teachers). A
 new administrator is made by a local command on the server, so no route can grant the
 role. When sign-in is on, the reader account routes need the administrator role instead
 of `ADMIN_SETUP_KEY`.
@@ -544,7 +545,70 @@ trial would then touch real accounts.
 ## Messages between families and teachers
 
 On 2026-12-27 the owner asked for a chat in which teachers find the conversations of their classes
-in their own account. It extends milestone 3.6, which had only staff access to section content.
-The proposals and open questions are in the
-[phase 3 plan](../implementation/PHASE_3_PLAN.md#36-teachers-and-messages). Nothing about it is
-decided or implemented.
+in their own account, and approved its rules. They are in the
+[phase 3 plan](../implementation/PHASE_3_PLAN.md#36-teachers-and-messages). The next entries record
+the technical choices.
+
+## Teachers named in the class links file
+
+Two more columns in the class links file give each class a teacher's name and Google email. The
+file already has a row for every class, so the owner reviews links and teachers together. The
+server connects the account when its verified email matches. Sending each teacher a private link
+was rejected. The administrator would have to create and send many links, and a forwarded one would
+open other families' messages. The remaining risk is a wrong address in the file, because its owner
+would get the class's conversations. The dashboard therefore lists the teachers who have not signed
+in yet, with their addresses.
+
+Gmail ignores dots and everything after a plus sign, so these spellings match. The email is stored
+encrypted, with a keyed hash for the comparison, like student names. A file without any email keeps
+the stored teachers, so an older copy of the file cannot remove them all by mistake.
+
+Teachers keep the `parent` role. What an account may open comes from the file and from its family,
+so a teacher with children needs one account, and ending one permission does not change the other.
+A teacher role was rejected, because one account would then need two roles.
+
+## A conversation belongs to a child's subject
+
+A conversation is stored for a family, a child, and a subject. Its teacher is looked up on every
+request. A new teacher continues the conversation and the earlier one loses it as soon as the file
+is saved, and no record has to move. Storing the teacher or the class link in the conversation was
+rejected, because every change in the file would have to update it. The price is that a renamed
+subject hides its conversations from the family and the teacher until the name returns.
+
+## A recent sign-in for teachers
+
+Family sessions last 120 days. A teacher sees messages from many families, so the teacher's pages
+also need a Google sign-in from the last 30 days. The server checks this on those pages only.
+Shorter sessions for teachers were rejected, because the owner wants a teacher's own children to
+stay reachable for the full 120 days.
+
+## New messages without a push channel
+
+An open page asks the server again. An open conversation asks every 15 seconds, lists and counts
+every 30 seconds, and a page that becomes visible asks at once. A hidden page asks nothing.
+WebSockets would show a message a few seconds earlier, but every open page would hold a connection,
+and the hosting is not chosen yet. Phone notifications need a public address, so they follow the
+hosting.
+
+After a failed send, the page reads the conversation before it reports a failure. The message may
+have arrived although the answer was lost, and sending it again would show it twice.
+
+## What the administrator sees of a conversation
+
+The dashboard shows the student, the subject, the teacher, the number of messages, and how long the
+family has waited, without the text. The wait starts at the first message that the teacher has not
+answered. Counting from the last message was rejected, because a family that writes again would
+move to the end of the list. Opening a conversation asks for confirmation and adds an audit event
+with its number. It does not mark messages as read for anyone.
+
+## Refused requests do not repeat what was sent
+
+The standard FastAPI answer to an invalid request contains the sent value. That can be a private
+message, and a damaged character in it made the answer itself fail with status 500. The API now
+returns only the place, the type, and the reason of each problem.
+
+## The phone's Back button
+
+Each open view adds a step to the browser's history, so Back closes that view instead of leaving
+the site. A routing library was rejected, because the page has few views, and none of them needs an
+address of its own.

@@ -10,6 +10,8 @@
 | Family access | Every member of a family can access section-wide content for all of its verified children. The system does not record whether a member is a parent or a student. |
 | Class invite link and class code | Two ways to join a Classroom class. The assistant sends the invite link first and the class code when the link fails. |
 | Grade, section, and subject | The grade may be fifth grade, the section A, and the subject mathematics. An approved Classroom course maps to its section and subject. |
+| Teacher | The Google account whose email the class links file gives for a class. The teacher answers families of that subject and section. |
+| Conversation | The messages between a family and the teacher of one child's subject. It continues when the teacher changes and is deleted with the student list. |
 | Classroom course and post | A course is a subject space for a section. A post is published coursework, material, or an announcement with its own identity, time, and link. |
 | Invitation and approval | An invitation permits acceptance of a specific registration or relationship, such as a staff invitation. |
 | Daily and weekly summary | Section-wide material for a day or week with source references. The administrator can access the historical weekly archive. |

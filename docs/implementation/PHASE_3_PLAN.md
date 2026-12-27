@@ -2,7 +2,7 @@
 
 [Delivery plan](DELIVERY_PLAN.md) · [Sign-in and invitations](../workflows/ACCESS_AND_INVITATIONS.md) · [Privacy and access control](../security/PRIVACY_AND_ACCESS_CONTROL.md) · [Phase 2 plan](PHASE_2_PLAN.md)
 
-**Status:** The owner approved the rules on 2026-12-27. Milestones 3.1 to 3.5 are implemented and tested with invented names. The rest is planned. Each milestone, installation, migration, and use of real student data needs its own approval. The Android part of milestone 2.6 is postponed and does not block this phase.
+**Status:** The owner approved the rules on 2026-12-27. All milestones are implemented and tested with invented names. The live trial of 3.6 is not confirmed yet (U-19). Each installation, migration, and use of real student data needs its own approval. The Android part of milestone 2.6 is postponed and does not block this phase.
 
 ## Goal
 
@@ -54,9 +54,9 @@ Migration `0003` has these tables. The account limit is always the seats plus tw
 | `family_member` | Family and user. |
 | `family_child` | Family and student. A student belongs to one family. |
 
-The keyed hash lets the server find a name without storing it in readable form. Its key is a new owner-only file outside the repository. Losing it means uploading the list again. Class links and codes, and teachers with their messages, get their own migrations in 3.5 and 3.6.
+The keyed hash lets the server find a name without storing it in readable form. Its key is a new owner-only file outside the repository. Losing it means uploading the list again. Migration `0004` added class links and enrollment in 3.5. Migration `0006` added [teachers and messages](#36-teachers-and-messages) in 3.6.
 
-The existing `parent` role covers every family member, so no new role is needed. The relationship to the child is not stored.
+The existing `parent` role covers every family member and teacher, so no new role is needed. The relationship to the child is not stored.
 
 ## Milestones
 
@@ -67,7 +67,7 @@ The existing `parent` role covers every family member, so no new role is needed.
 | 3.3 Real access | `GET /children`, homework, and lessons use family records instead of synthetic grants. Post content stays synthetic until phase 4. | Code only |
 | 3.4 Dashboard | Administrator pages in Arabic for the list, families, locked links, and members. | Code only |
 | 3.5 Classroom enrollment | Upload class links and codes. Guide the family one subject at a time, with the class code when a link fails. | A migration |
-| 3.6 Teachers and messages | Link teachers to subjects and sections. Families write to a child's subject teacher, and the teacher answers. | Approval of the [open rules](#36-teachers-and-messages), a migration, and a privacy policy that describes messages |
+| 3.6 Teachers and messages | The class links file names each class's teacher. Families write to a child's subject teacher, and the teacher answers. | Migration `0006`. Real use also needs the points under [Before real use](#before-real-use) |
 
 Start with 3.1 to 3.3, using local commands for administration. They prove the access rules before the dashboard is built.
 
@@ -87,25 +87,56 @@ Start with 3.1 to 3.3, using local commands for administration. They prove the a
 
 **Live test and clearer uploads:** on 2026-12-27 the owner ran the flow with invented data: the student list, the siblings' family, a second account joining it, and the class links (V-38). Saving was hard to find, because its button appeared only after a successful check, and a file uploaded in the wrong section was reported as many wrong rows. The save buttons are now always shown, and the wrong file is named beside them (V-39). 181 API tests and 48 client tests pass. The owner then completed the guided enrollment of one child from the second account. Both subjects were saved as joined.
 
+**Result of 3.6:** on 2026-12-27 the messages were implemented in `app/messages.py`, and in `Messages.tsx` and `AdminMessages.tsx` in `apps/client/src/`. Migration `0006` is applied to `al_safwa_dev`, which kept its existing records. 230 API tests and 65 client tests pass (V-43, V-44). Nothing was installed. The owner then reported that the trial worked, but the local database holds no teacher or message from it. A teacher's sign-in with a real Google account is therefore not confirmed yet (U-19).
+
 ## 3.6 Teachers and Messages
 
-On 2026-12-27 the owner asked for a chat between parents and teachers, where a teacher opens their account and finds the conversations. This extends the planned staff access. Nothing here is implemented, and the points below are proposals until the owner approves them.
+On 2026-12-27 the owner asked for a chat between parents and teachers, where a teacher opens their account and finds the conversations. The owner approved these decisions on the same day.
 
-- The administrator links each teacher's Google account to the subjects and sections they teach. A teacher sees only the conversations of those subjects and sections.
-- A parent chooses a child and a subject and writes to its teacher. The teacher sees the student's name and section and answers in the web app.
-- The accounts of one family share its conversations.
-- Access ends with the term, like the families' access.
-
-| Open question | Recommendation |
+| Question | Decision |
 |---|---|
-| Who can read a conversation besides the family and the teacher? | The administrator only when needed, with an audit record of each opening. |
-| How long are messages kept? | The same period as the student list. |
-| How does a teacher join? | The administrator enters the teacher's email. The alternative is a link for one account that stops after seven unused days. |
-| How long does a teacher stay signed in? | 30 days, instead of the 12 hours that staff have now. |
-| Who may start a conversation? | The parent, in the first version. |
-| Is there a phone notification? | Not in the first version. The teacher sees new conversations after opening the app. |
+| How does a teacher join? | The class links file names the teacher and the email of their Google account. The teacher signs in with that account. |
+| Who starts a conversation? | The family. A teacher only answers. |
+| Who can read it? | The family, the subject's current teacher, and the administrator when needed. Both sides are told in writing that the administration can open it. Every opening is recorded. |
+| How long are messages kept? | As long as the student list. |
+| How often does a teacher sign in? | Every 30 days. |
+| Is there a phone notification? | Not in the first version. It is added after hosting is chosen and before families use the messages. |
 
-Published posts are the same for a whole class, but messages are personal. They must be encrypted in storage, and the privacy policy must describe them before real use.
+### How it works
+
+- A family member chooses a child and a subject and writes to its teacher. Messages are text only. All members of the family see the same conversation.
+- A conversation belongs to the family, the child, and the subject. When the file names another teacher, that teacher continues it, and the earlier one no longer sees it.
+- A teacher sees only the conversations of the subjects and sections that the file gives them, with the student's name and section. Conversations with new messages come first.
+- Families can write after the teacher has signed in for the first time. Until then, the subject is shown as not available for messages.
+- A teacher with children at the school uses one account. They join their family by its link, like any parent, and switch between two pages. The two permissions are separate: removing their email from the file ends the messages from families and keeps their children's homework. A subject they teach to their own child is not offered.
+- Access ends on the next request when the child, the member, or the teacher is removed, and when the term ends.
+- The dashboard shows which conversations wait for an answer and since when, without the text. It also lists the classes without a teacher and the teachers who have not signed in.
+- A message has at most 2,000 characters. An account may send 30 messages in an hour to teachers, and 300 as a teacher.
+
+### Data in migration 0006
+
+| Table | Contents |
+|---|---|
+| `class_invite` | New columns: the teacher's encrypted name and email, a keyed hash of the email, and the teacher's account after the first sign-in. |
+| `conversation` | Family, student, and subject. Deleted with the family or the student. |
+| `message` | Conversation, sender, side, encrypted text, and time. |
+| `conversation_read` | The last message that each account has seen. |
+
+### Known limits
+
+- An open page shows new messages within 15 to 30 seconds. A closed or hidden page gives no sign of them.
+- A sent message cannot be edited or deleted, and the sender does not see whether it was read. Only the latest 300 messages of a conversation are shown.
+- Renaming or removing a subject in the file hides its conversations from the family and the teacher until the name returns. The administrator still finds them.
+- A student who is missing from a new list is deleted with the messages about them. A corrected name counts as another student, unless only the spelling variants in the [rules](#rules) differ.
+- Messages do not move to the next term. Nobody can open those of an earlier term, and they are deleted with its list.
+- The email that Google verified decides who the teacher is. A wrong address in the file gives the class's conversations to its owner.
+- A closing "thank you" from the family still counts as waiting for an answer.
+
+### Before real use
+
+- The published privacy policy describes messages and teachers.
+- Phone notifications work.
+- The owner has reviewed the teachers' emails in the real class links file.
 
 ## Tests
 
@@ -114,12 +145,13 @@ Published posts are the same for a whole class, but messages are personal. They 
 - An expired, replaced, or locked link is refused. A family cannot pass its seats or account limit, including when two requests arrive together.
 - The father, the mother, and the student get the same answers. Another family gets 404 for the same child.
 - Removing a member or ending the term denies the next request.
-- No name, link value, or class code appears in logs, audit details, or error messages.
+- Another family, a teacher of another class, an earlier teacher, and an ended term get the same reply as for a missing conversation.
+- No name, link value, class code, or message appears in logs, audit details, or error messages.
 
 ## Before Real Student Data
 
 - The owner approves the Excel template and how long lists and family records are kept.
-- The public privacy policy describes student names, family links, and students who sign in. The owner reviews it before it is published. The [draft](../security/PRIVACY_POLICY_DRAFT.md) lists the approved retention periods and what is still missing.
+- The public privacy policy describes student names, family links, students who sign in, teachers, and messages. The owner reviews it before it is published. The [draft](../security/PRIVACY_POLICY_DRAFT.md) lists the approved retention periods and what is still missing.
 - The school confirms that students may sign in. Google may restrict sign-in for supervised children's accounts, so this is checked with one test account.
 - Hosting is chosen. Families cannot open a link to a local address.
 

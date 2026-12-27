@@ -17,19 +17,20 @@ This folder holds the FastAPI backend and the phase one feasibility tools. Every
 | [app/homework_demo.html](app/homework_demo.html) | Demo page that fetches and displays the homework answer. |
 | [app/client_demo.py](app/client_demo.py) | Opt-in local app that serves the built [web client](../client/README.md) with real sign-in, families, and stored posts. |
 | [app/db.py](app/db.py) | Creates the database engine from `DATABASE_URL` and hides bound values from logs. |
-| [app/models.py](app/models.py) | Defines the reader, sync, user, session, nonce, audit, term, section, student, family, class, enrollment, and post tables. |
+| [app/models.py](app/models.py) | Defines the reader, sync, user, session, nonce, audit, term, section, student, family, class, enrollment, post, and message tables. |
 | [app/crypto.py](app/crypto.py) | Encrypts OAuth secrets before storage and creates the owner-only key file. |
-| [alembic/](alembic/) | Database migrations. [0001_reader_accounts.py](alembic/versions/0001_reader_accounts.py) creates the reader, OAuth state, and sync tables. [0002_sign_in_and_sessions.py](alembic/versions/0002_sign_in_and_sessions.py) creates the user, session, sign-in nonce, and audit tables. [0003_students_and_families.py](alembic/versions/0003_students_and_families.py) creates the term, section, student, and family tables. [0004_class_invites_and_enrollment.py](alembic/versions/0004_class_invites_and_enrollment.py) creates the class link and enrollment tables. [0005_class_posts.py](alembic/versions/0005_class_posts.py) creates the post table. |
+| [alembic/](alembic/) | Database migrations. [0001_reader_accounts.py](alembic/versions/0001_reader_accounts.py) creates the reader, OAuth state, and sync tables. [0002_sign_in_and_sessions.py](alembic/versions/0002_sign_in_and_sessions.py) creates the user, session, sign-in nonce, and audit tables. [0003_students_and_families.py](alembic/versions/0003_students_and_families.py) creates the term, section, student, and family tables. [0004_class_invites_and_enrollment.py](alembic/versions/0004_class_invites_and_enrollment.py) creates the class link and enrollment tables. [0005_class_posts.py](alembic/versions/0005_class_posts.py) creates the post table. [0006_teacher_messages.py](alembic/versions/0006_teacher_messages.py) adds the teachers of classes and creates the message tables. |
 | [app/google_oauth.py](app/google_oauth.py) | Reads the Web client file, builds the consent URL with PKCE, checks scopes and identity, and calls Google's token and revoke endpoints. |
 | [app/reader_accounts.py](app/reader_accounts.py) | Links each reader account once, stores its encrypted refresh token, refreshes access tokens, and serves the local admin routes. |
-| [app/classes.py](app/classes.py) | Imports class links and codes from Excel, and keeps each family's enrollment progress. |
+| [app/classes.py](app/classes.py) | Imports class links, codes, and teachers from Excel, and keeps each family's enrollment progress. |
+| [app/messages.py](app/messages.py) | Messages between families and the teachers of their children: who may read and write, the routes, and what the administrator sees. |
 | [app/class_file.py](app/class_file.py) | Prepares the class links Excel file from the linked accounts for review. |
 | [app/sync_measure.py](app/sync_measure.py) | Measures one read-only pass over every active course of the linked accounts and stores counts only in `sync_run`. |
 | [app/auth.py](app/auth.py) | Verifies Google sign-in, issues and checks the assistant's sessions, and serves the sign-in and session administration routes. |
-| [app/names.py](app/names.py) | Unifies spelling variants of student names and turns a name into a keyed hash. |
+| [app/names.py](app/names.py) | Unifies spelling variants of student names and of email addresses, and turns them into keyed hashes. |
 | [app/student_list.py](app/student_list.py) | Sets the current term and imports its student list from Excel, for the dashboard and a local command. |
 | [app/families.py](app/families.py) | Family invitation links: the joining rules, their routes, and administration for the dashboard and a local command. |
-| [app/admin.py](app/admin.py) | Administrator routes for the term, the student list, families, class links, and the last read of posts. |
+| [app/admin.py](app/admin.py) | Administrator routes for the term, the student list, families, class links, the last read of posts, and conversations. |
 | [app/retention.py](app/retention.py) | Local command that deletes records whose retention period is over. |
 | [app/users.py](app/users.py) | Local command that lists signed-in users with masked emails and makes one the administrator. |
 | [app/signin_demo.html](app/signin_demo.html) | Opt-in local page for checking Google sign-in and session extensions. |
@@ -76,6 +77,11 @@ Sign-in is on when `SIGNIN_CLIENT_ID` holds the Web client ID of the sign-in pro
 | `GET /me` | Signed in | Role, name, and session expiry. |
 | `GET /children` | Signed in | ID and full name of each child confirmed in the user's family in the running term. |
 | `GET /children/{id}/homework` and `/lessons` | Signed in | Published posts of a confirmed child's section, by subject, with the time of the last update and the subjects that could not be checked. |
+| `GET /messages/status` | Signed in | Whether the account teaches, and its counts of new messages. A teacher's first request connects the account to the classes that name its email. |
+| `GET /children/{id}/teachers` | Signed in | The teachers of a confirmed child's subjects. |
+| `GET` and `POST /children/{id}/teachers/{class_id}/messages` | Signed in | Reads the family's conversation about a subject, or adds a message. |
+| `GET /teacher/conversations` | Teacher | The conversations of the classes that the account teaches. |
+| `GET` and `POST /teacher/conversations/{id}` | Teacher | Reads one conversation, or adds an answer. |
 | `POST /family/invitation` | Signed in | What an invitation link needs next. Children's names appear only to a member. |
 | `POST /family/name` | Signed in | Joins the family or adds a child by full name. |
 | `GET /admin/sessions` | Administrator | Active sessions with masked emails. |
@@ -83,9 +89,9 @@ Sign-in is on when `SIGNIN_CLIENT_ID` holds the Web client ID of the sign-in pro
 | `POST /admin/users/{id}/revoke-sessions` | Administrator | Ends all of a user's sessions. |
 | `POST /admin/users/{id}/disable` | Administrator | Disables the user and ends their sessions. |
 
-The dashboard routes are `/admin/term`, `/admin/students/check`, `/admin/students/import`, `/admin/students/find`, `/admin/last-read`, and those under `/admin/classes` and `/admin/families`. All need the administrator. An Excel file is sent as the raw request body and is never stored. A refusal has status 409 and a short code instead of a message.
+The dashboard routes are `/admin/term`, `/admin/students/check`, `/admin/students/import`, `/admin/students/find`, `/admin/last-read`, and those under `/admin/classes`, `/admin/families`, and `/admin/conversations`. All need the administrator. An Excel file is sent as the raw request body and is never stored. A refusal has status 409 and a short code instead of a message.
 
-Parent sessions last 120 days and administrator and staff sessions 12 hours. A web request that changes state with the session cookie must come from an origin in `SIGNIN_ORIGINS`, which defaults to `http://localhost:8000`.
+Parent sessions last 120 days and administrator and staff sessions 12 hours. Teachers have parent sessions, and the `/teacher` routes also need a Google sign-in from the last 30 days. A web request that changes state with the session cookie must come from an origin in `SIGNIN_ORIGINS`, which defaults to `http://localhost:8000`.
 
 Check sign-in locally with the opt-in page. Open it at `http://localhost:8000/signin-demo`, not `127.0.0.1`, because Google accepts only the origins listed in the client.
 
@@ -135,7 +141,7 @@ One problem row stops the whole import, and rows are reported by number without 
 
 ## Import Class Links
 
-Use the [dashboard](../client/README.md) after importing the student list. The `.xlsx` file has one heading row and five columns in this order. The grade and section may share the first column.
+Use the [dashboard](../client/README.md) after importing the student list. The `.xlsx` file has one heading row and the columns below in this order. The grade and section may share the first column. Columns 6 to 8 are optional.
 
 | Column | Content |
 |---|---|
@@ -143,11 +149,15 @@ Use the [dashboard](../client/README.md) after importing the student list. The `
 | 3. Subject | Families follow the order of the rows. |
 | 4. Invite link | Starts with `https://classroom.google.com/c/`. |
 | 5. Class code | 5 to 12 English letters and numbers. |
-| 6. Class name | Optional reminder. It is ignored. |
+| 6. Class name | A reminder. It is ignored. |
+| 7. Teacher name | Families see it. |
+| 8. Teacher email | The address of the teacher's Google account. Only the administrator sees it. |
 
-The file replaces the current term's class links. Families keep their progress for subjects that stay. This needs migration `0004`.
+The email column is found by its addresses, and the column before it holds the teacher's name, so the class name may be left out. A class without an email has no teacher to write to. A file without any email keeps the stored teachers.
 
-The linked reader accounts can prepare this file. The command only reads from Google. Rows with an empty cell come first, and the owner completes or deletes them before the upload. Running it on real classes needs the owner's approval:
+The file replaces the current term's class links. Families keep their progress for subjects that stay. This needs migration `0006`.
+
+The linked reader accounts can prepare this file. The command only reads from Google. Rows with an empty cell come first, and the owner completes or deletes them before the upload. The teacher columns stay empty, because the accounts have no permission to read who teaches a class. Running it on real classes needs the owner's approval:
 
 ```bash
 ADMIN_SETUP_KEY="$(cat ~/.config/al-safwa/admin-setup.key)" DATABASE_URL="postgresql+psycopg:///al_safwa_dev" \
@@ -155,6 +165,18 @@ ADMIN_SETUP_KEY="$(cat ~/.config/al-safwa/admin-setup.key)" DATABASE_URL="postgr
 ```
 
 The file holds class names and join codes. Keep it out of Git and messages, and delete it after the upload.
+
+## Messages Between Families and Teachers
+
+Messages need migration `0006` and a [class links file](#import-class-links) with teachers. The [phase 3 plan](../../docs/implementation/PHASE_3_PLAN.md#36-teachers-and-messages) has the rules and known limits. Real families may use them only after the points in [Before real use](../../docs/implementation/PHASE_3_PLAN.md#before-real-use).
+
+To try them locally with invented classes:
+
+1. Write one of your own Google accounts as the teacher's email in the class links file, and upload the file in the [dashboard](../client/README.md).
+2. Sign in with that account in a private window. It opens on the messages from families.
+3. In the normal window, sign in as a member of a family with a child in that class, and write to the teacher.
+
+The administrator's openings are stored in `audit_event` as `open_conversation`, with the number of the conversation.
 
 ## Read and Store Classroom Posts
 
@@ -221,7 +243,7 @@ Run from `apps/api` with `DATABASE_URL` set. `check` deletes nothing. `delete` s
 
 | Record | Due |
 |---|---|
-| Student list, its families, and class links | 120 days after the term ends, or when every family has moved to a later term. |
+| Student list, its families, their messages, and class links | 120 days after the term ends, or when every family has moved to a later term. |
 | Account | 365 days after its last Google sign-in. |
 | Audit event | 365 days after it was recorded. |
 | Classroom posts | When their term has ended or another term is current. |

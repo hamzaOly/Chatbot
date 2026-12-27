@@ -1,4 +1,4 @@
-"""FastAPI entry point for sign-in, reader account linking, the Classroom probe, and homework answers."""
+"""FastAPI entry point for sign-in, family links, reader account linking, the Classroom probe, and homework answers."""
 
 import os
 from collections.abc import Mapping
@@ -11,6 +11,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from .auth import Auth, SignedInUser, auth_from_environment, auth_router
 from .classroom import ClassroomPost, ClassroomReadError, ClassroomReader
+from .families import Families, families_for, family_router
 from .homework import HomeworkAnswer, HomeworkAnswers
 from .reader_accounts import ReaderLinking, reader_account_router, reader_linking_from_environment
 
@@ -36,12 +37,15 @@ def create_app(
     auth: Auth | None = None,
     child_names: Mapping[str, str] | None = None,
     lessons: HomeworkAnswers | None = None,
+    families: Families | None = None,
 ) -> FastAPI:
     app = FastAPI(title="Al Safwa School Assistant")
     bearer = HTTPBearer(auto_error=False)
 
     if auth is not None:
         app.include_router(auth_router(auth))
+        if families is not None:
+            app.include_router(family_router(families, auth))
 
     if reader_linking is not None:
         admin = auth.require_admin if auth is not None else None
@@ -145,9 +149,10 @@ def app_from_environment() -> FastAPI:
     reader = None
     if course_id and access_token and probe_key:
         reader = ClassroomReader(course_id, access_token)
+    auth = auth_from_environment()
     return create_app(
         reader, probe_key=probe_key, reader_linking=reader_linking_from_environment(),
-        auth=auth_from_environment(),
+        auth=auth, families=families_for(auth),
     )
 
 

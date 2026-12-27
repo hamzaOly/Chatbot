@@ -9,6 +9,7 @@ from fastapi.responses import PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
 from .auth import Auth, auth_from_environment
+from .families import Families, families_for
 from .homework import HomeworkAnswers, HomeworkAssignment, HomeworkReadError
 from .homework_demo import fractions_source, read_demo_assignments
 from .main import create_app
@@ -45,14 +46,16 @@ class EveryUserGetsDemoChildren(Mapping[str, Mapping[str, str]]):
         return 0
 
 
-def create_client_demo(auth: Auth, build: Path = CLIENT_BUILD) -> FastAPI:
+def create_client_demo(
+    auth: Auth, build: Path = CLIENT_BUILD, families: Families | None = None,
+) -> FastAPI:
     if not (build / "index.html").is_file():
         raise RuntimeError("The web client is not built. Run npm run build in apps/client first.")
     grants = EveryUserGetsDemoChildren()
     app = create_app(
         homework=HomeworkAnswers(grants, read_demo_assignments),
         lessons=HomeworkAnswers(grants, read_demo_lessons, topic="lessons"),
-        auth=auth, child_names=DEMO_NAMES,
+        auth=auth, child_names=DEMO_NAMES, families=families,
     )
 
     @app.get("/client-config")
@@ -81,4 +84,4 @@ def app_from_environment() -> FastAPI:
     auth = auth_from_environment()
     if auth is None:
         raise RuntimeError("Set SIGNIN_CLIENT_ID to run the web client demo.")
-    return create_client_demo(auth)
+    return create_client_demo(auth, families=families_for(auth))

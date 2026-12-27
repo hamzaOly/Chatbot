@@ -378,3 +378,18 @@ this way, they count as sharing a name and the administrator links them.
 
 A student missing from a new file is deleted, so the system keeps no more student data than
 the current list needs. The command shows how many of them belong to families before saving.
+
+## Family link handling
+
+A family link is one random value with one row lock behind every use, so seats, accounts,
+and failed attempts stay correct when several people open it together. Every refused name
+gets the same reply, whether the student is unknown, shared, or already in another family.
+Naming the reason would help a parent, but it would also let a stranger learn who studies
+at the school. Parents who share custody in two families therefore need the administrator.
+
+A correct name clears earlier wrong attempts only when it adds a new account or child.
+Otherwise a member could repeat a confirmed name and keep guessing others.
+
+Administration uses a local command until the dashboard in 3.4. Moving families to a new
+term is a separate command that the administrator runs after importing the list, because an
+automatic move during the import could act on a list that still needs corrections.

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, ApiError, type Child, type User } from "./api";
 import { Chat } from "./Chat";
+import { Invitation } from "./Invitation";
+import { forgetInvite, readInvite } from "./invite";
 import { savedLanguage, saveLanguage, translate, type TextKey } from "./i18n";
 import { SignIn } from "./SignIn";
 
@@ -13,6 +15,7 @@ type View =
 export function App() {
   const [language, setLanguage] = useState(savedLanguage);
   const [view, setView] = useState<View>({ name: "loading" });
+  const [invite, setInvite] = useState(readInvite);
   const [signOutFailed, setSignOutFailed] = useState(false);
   const t = (key: TextKey, values?: Record<string, string>) => translate(language, key, values);
   const other = language === "ar" ? "en" : "ar";
@@ -36,6 +39,21 @@ export function App() {
   }, []);
 
   useEffect(() => { void load(); }, [load]);
+
+  // Opening a link in a tab that already shows this page changes only the part after #.
+  useEffect(() => {
+    const update = () => setInvite((current) => readInvite() ?? current);
+    window.addEventListener("hashchange", update);
+    return () => window.removeEventListener("hashchange", update);
+  }, []);
+
+  function finishInvitation() {
+    forgetInvite();
+    setInvite(null);
+    void load();
+  }
+
+  const endSession = () => setView({ name: "signed-out", notice: "sessionEnded" });
 
   async function signOut() {
     setSignOutFailed(false);
@@ -69,12 +87,15 @@ export function App() {
         </main>
       )}
       {view.name === "signed-out" && (
-        <SignIn language={language} notice={view.notice} t={t} onSignedIn={() => void load()} />
+        <SignIn language={language} notice={view.notice} invited={invite !== null} t={t} onSignedIn={() => void load()} />
       )}
-      {view.name === "signed-in" && (
+      {view.name === "signed-in" && invite !== null && (
+        <Invitation key={invite} invite={invite} t={t} onFinished={finishInvitation} onSessionEnded={endSession} />
+      )}
+      {view.name === "signed-in" && invite === null && (
         <Chat
           children={view.children} language={language} t={t}
-          onSessionEnded={() => setView({ name: "signed-out", notice: "sessionEnded" })}
+          onSessionEnded={endSession}
         />
       )}
     </div>

@@ -23,6 +23,7 @@ This folder holds the FastAPI backend and the phase one feasibility tools. Every
 | [app/auth.py](app/auth.py) | Verifies Google sign-in, issues and checks the assistant's sessions, and serves the sign-in and session administration routes. |
 | [app/names.py](app/names.py) | Unifies spelling variants of student names and turns a name into a keyed hash. |
 | [app/student_list.py](app/student_list.py) | Local command that sets the current term and imports its student list from Excel. |
+| [app/families.py](app/families.py) | Family invitation links: a local administration command, the joining rules, and their routes. |
 | [app/users.py](app/users.py) | Local command that lists signed-in users with masked emails and makes one the administrator. |
 | [app/signin_demo.html](app/signin_demo.html) | Opt-in local page for checking Google sign-in and session extensions. |
 | [tests/](tests/) | Synthetic tests for every module above. [tests/fixtures/demo-notice.pdf](tests/fixtures/demo-notice.pdf) is a one-page synthetic PDF. |
@@ -58,7 +59,7 @@ The application reads the key from `READER_TOKEN_KEY`, or else from the file nam
 
 ## Google Sign-in and Sessions
 
-Sign-in is on when `SIGNIN_CLIENT_ID` holds the Web client ID of the sign-in project. It needs `DATABASE_URL` and the token key, like linking. Apply the migrations first with `alembic upgrade head`.
+Sign-in is on when `SIGNIN_CLIENT_ID` holds the Web client ID of the sign-in project. It needs `DATABASE_URL` and the token key, like linking, and the [name lookup key](#import-the-term-student-list). Apply the migrations first with `alembic upgrade head`.
 
 | Route | Access | Purpose |
 |---|---|---|
@@ -68,6 +69,8 @@ Sign-in is on when `SIGNIN_CLIENT_ID` holds the Web client ID of the sign-in pro
 | `GET /me` | Signed in | Role, name, and session expiry. |
 | `GET /children` | Signed in | ID and name of each child in the user's current grants. Available when homework is configured. |
 | `GET /children/{id}/lessons` | Signed in | Published lessons for a child in the user's current grants, with the same reply format as homework. |
+| `POST /family/invitation` | Signed in | What an invitation link needs next. Children's names appear only to a member. |
+| `POST /family/name` | Signed in | Joins the family or adds a child by full name. |
 | `GET /admin/sessions` | Administrator | Active sessions with masked emails. |
 | `POST /admin/sessions/extend` | Administrator | `{"user_id": 3, "days": 30}` or `{"until": "2027-06-30"}` for all parents. Never past one year from the Google sign-in. |
 | `POST /admin/users/{id}/revoke-sessions` | Administrator | Ends all of a user's sessions. |
@@ -118,6 +121,26 @@ export DATABASE_URL="postgresql+psycopg:///al_safwa_dev"
 ```
 
 One problem row stops the whole import, and rows are reported by number without names. `import` shows the changes and saves them only after `yes`. The file replaces the current term's list: a student missing from it is deleted and leaves the family. A student whose name is unique keeps the family link after moving to another section. When several students share a name, a changed section counts as a new student, so a family never passes to the wrong child.
+
+## Manage Family Links
+
+Set the term and import its list first. Run from `apps/api` with `DATABASE_URL` set. `create` and `replace-link` print a link once, because only its hash is stored. Links start with `PUBLIC_URL`, which defaults to `http://localhost:8000`.
+
+```bash
+"$venv_dir/bin/python" -m app.families create 2 --label "Fake family"
+"$venv_dir/bin/python" -m app.families list
+```
+
+| Command | Purpose |
+|---|---|
+| `create SEATS [--label TEXT]` | New family with one seat per child. It may have as many accounts as its seats plus two. |
+| `list` | Counts, lock state, and accounts with masked emails. |
+| `replace-link FAMILY` | New link. The old one stops working, and members stay. |
+| `unlock FAMILY` | Accepts names again after three wrong attempts. |
+| `seats FAMILY SEATS` | Changes the number of children. |
+| `remove-member FAMILY USER` | Removes an account. Replace the link too, or it can join again. |
+| `find-student NAME` and `link-child FAMILY STUDENT` | Links the right student when two share a full name. |
+| `carry-over` | Moves families to the current term by exact full name, and lists the families to review. |
 
 ## Link the Reader Accounts
 

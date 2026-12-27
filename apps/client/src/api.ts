@@ -8,6 +8,15 @@ export interface TopicAnswer {
   summary_date: string;
 }
 
+export interface InvitationReply {
+  status:
+    | "invalid" | "locked" | "accounts_full" | "first_child" | "known_child" | "member"
+    | "not_matched" | "seats_full";
+  children: string[];
+  seats_left: number;
+  attempts_left: number | null;
+}
+
 export class ApiError extends Error {
   constructor(readonly status: number) {
     super(`Request failed with status ${status}`);
@@ -33,6 +42,9 @@ export const api = {
   signOut: () => request<unknown>("/auth/sign-out", "POST"),
   me: () => request<User>("/me"),
   children: () => request<Child[]>("/children"),
+  invitation: (invite: string) => request<InvitationReply>("/family/invitation", "POST", { invite }),
+  familyName: (invite: string, name: string) =>
+    request<InvitationReply>("/family/name", "POST", { invite, name }),
   ask: (childId: string, topic: Topic) =>
     request<TopicAnswer>(`/children/${encodeURIComponent(childId)}/${topic}`),
 };

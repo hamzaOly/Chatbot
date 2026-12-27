@@ -9,11 +9,12 @@ const NONCE_REFRESH_MS = 9 * 60 * 1000;
 interface Props {
   language: Language;
   notice: TextKey | null;
+  invited: boolean;
   t: (key: TextKey) => string;
   onSignedIn: () => void;
 }
 
-export function SignIn({ language, notice, t, onSignedIn }: Props) {
+export function SignIn({ language, notice, invited, t, onSignedIn }: Props) {
   const button = useRef<HTMLDivElement>(null);
   const signedIn = useRef(onSignedIn);
   signedIn.current = onSignedIn;
@@ -65,8 +66,8 @@ export function SignIn({ language, notice, t, onSignedIn }: Props) {
   const message = error ?? notice;
   return (
     <main className="welcome">
-      <h1>{t("welcomeTitle")}</h1>
-      <p>{t("welcomeText")}</p>
+      <h1>{t(invited ? "inviteTitle" : "welcomeTitle")}</h1>
+      <p>{t(invited ? "inviteText" : "welcomeText")}</p>
       {message && <p className="notice" role="alert">{t(message)}</p>}
       <div ref={button} className="google-button" hidden={state !== "ready"} />
       {state === "preparing" && <p role="status">{t("signInPreparing")}</p>}

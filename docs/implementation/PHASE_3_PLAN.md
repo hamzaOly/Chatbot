@@ -2,7 +2,7 @@
 
 [Delivery plan](DELIVERY_PLAN.md) · [Sign-in and invitations](../workflows/ACCESS_AND_INVITATIONS.md) · [Privacy and access control](../security/PRIVACY_AND_ACCESS_CONTROL.md) · [Phase 2 plan](PHASE_2_PLAN.md)
 
-**Status:** The owner approved the rules on 2026-12-27. Milestone 3.1 is implemented and tested with invented names. The rest is planned. Each milestone, installation, migration, and use of real student data needs its own approval. The Android part of milestone 2.6 is postponed and does not block this phase.
+**Status:** The owner approved the rules on 2026-12-27. Milestones 3.1 and 3.2 are implemented and tested with invented names. The rest is planned. Each milestone, installation, migration, and use of real student data needs its own approval. The Android part of milestone 2.6 is postponed and does not block this phase.
 
 ## Goal
 
@@ -71,7 +71,9 @@ The existing `parent` role covers every family member, so no new role is needed.
 
 Start with 3.1 to 3.3, using local commands for administration. They prove the access rules before the dashboard is built.
 
-**Result of 3.1:** on 2026-12-27 the import was implemented in `app/student_list.py` and `app/names.py`. `openpyxl` 3.1.5 is installed. Migration `0003` is applied to `al_safwa_dev`, which kept its existing records, and the name lookup key is stored outside the repository. 17 new tests pass, 132 in total (V-26). The owner has not run an import yet. Moving families to a new term is part of 3.2.
+**Result of 3.1:** on 2026-12-27 the import was implemented in `app/student_list.py` and `app/names.py`. `openpyxl` 3.1.5 is installed. Migration `0003` is applied to `al_safwa_dev`, which kept its existing records, and the name lookup key is stored outside the repository. 17 new tests pass, 132 in total (V-26). The owner then imported three invented students into `al_safwa_dev`. Moving families to a new term is part of 3.2.
+
+**Result of 3.2:** on 2026-12-27 the family links were implemented in `app/families.py` and the invitation screen in `apps/client/`. No installation or migration was needed. 12 new API tests and 9 new client tests pass, 144 and 27 in total (V-27). The chat still shows synthetic children until 3.3. The owner has not opened a link with a real account yet.
 
 ## Tests
 

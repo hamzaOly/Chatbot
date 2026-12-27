@@ -1,0 +1,426 @@
+"""Family invitation links: administration, joining, and confirming children by full name."""
+
+import argparse
+import hashlib
+import os
+import secrets
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from sys import stdout
+from typing import Literal, TextIO
+
+from fastapi import APIRouter, Depends, Response
+from pydantic import BaseModel, Field
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session, sessionmaker
+
+from .auth import AMMAN, NO_STORE, Auth, SignedInUser, mask_email
+from .crypto import SecretKeyError, TokenCipher, load_cipher
+from .db import make_engine, make_session_factory
+from .models import AppUser, AuditEvent, Family, FamilyChild, FamilyMember, Section, Student, Term
+from .names import NameIndex, load_name_index
+
+
+EXTRA_ACCOUNTS = 2
+MAX_FAILED_ATTEMPTS = 3
+MAX_SEATS = 20
+DEFAULT_PUBLIC_URL = "http://localhost:8000"
+
+InvitationStatus = Literal[
+    "invalid",        # Unknown, replaced, or ended link. The reply never says which.
+    "locked",         # Too many wrong names. Existing members keep their access.
+    "accounts_full",  # The family has no free place for another account.
+    "first_child",    # Nobody joined yet: the name of any child of the family is needed.
+    "known_child",    # The name of a child already confirmed in the family is needed.
+    "member",         # This account belongs to the family.
+    "not_matched",    # The name was not accepted. The reply never says why.
+    "seats_full",     # A member tried to add a child without a free seat.
+]
+
+
+class FamilyError(Exception):
+    """An administrative action was refused. The message contains no names."""
+
+
+@dataclass(frozen=True)
+class Invitation:
+    status: InvitationStatus
+    children: list[str] = field(default_factory=list, repr=False)
+    seats_left: int = 0
+    attempts_left: int | None = None
+
+
+@dataclass(frozen=True)
+class NewLink:
+    family_id: int
+    token: str = field(repr=False)
+
+
+@dataclass(frozen=True)
+class CarryOver:
+    families: int
+    children: int
+    families_to_review: list[int]
+
+
+def _hash(value: str) -> str:
+    return hashlib.sha256(value.encode("utf-8")).hexdigest()
+
+
+@dataclass
+class Families:
+    cipher: TokenCipher
+    names: NameIndex
+    sessions: sessionmaker[Session]
+    clock: Callable[[], datetime] = lambda: datetime.now(UTC)
+
+    def _open_term(self, session: Session) -> Term:
+        term = session.scalar(select(Term).where(Term.is_current))
+        if term is None or term.ends_on < self.clock().astimezone(AMMAN).date():
+            raise FamilyError("There is no current term, or it has ended. Set the term first.")
+        return term
+
+    # Joining. The family row stays locked, so limits hold when requests arrive together.
+
+    def _invited_family(self, session: Session, token: str) -> Family | None:
+        return session.scalar(
+            select(Family).join(Term, Term.id == Family.term_id)
+            .where(
+                Family.link_hash == _hash(token), Term.is_current,
+                Term.ends_on >= self.clock().astimezone(AMMAN).date(),
+            )
+            .with_for_update(of=Family)
+        )
+
+    def _children(self, session: Session, family_id: int) -> list[Student]:
+        return list(session.scalars(
+            select(Student).join(FamilyChild, FamilyChild.student_id == Student.id)
+            .where(FamilyChild.family_id == family_id)
+            .order_by(FamilyChild.created_at, Student.id)
+        ))
+
+    def _count_members(self, session: Session, family_id: int) -> int:
+        return session.scalar(
+            select(func.count()).select_from(FamilyMember).where(FamilyMember.family_id == family_id)
+        )
+
+    def _state(self, session: Session, family: Family, user_id: int) -> Invitation:
+        children = self._children(session, family.id)
+        if session.get(FamilyMember, (family.id, user_id)) is not None:
+            names = [self.cipher.decrypt(child.encrypted_name).value for child in children]
+            return Invitation("member", names, max(family.seats - len(children), 0))
+        if family.locked_at is not None:
+            return Invitation("locked")
+        if self._count_members(session, family.id) >= family.seats + EXTRA_ACCOUNTS:
+            return Invitation("accounts_full")
+        return Invitation("known_child" if children else "first_child")
+
+    def invitation(self, token: str, user_id: int) -> Invitation:
+        with self.sessions.begin() as session:
+            family = self._invited_family(session, token)
+            return self._state(session, family, user_id) if family else Invitation("invalid")
+
+    def submit_name(self, token: str, user_id: int, name: str) -> Invitation:
+        """Join the family, or add a child as a member, by typing a child's full name."""
+        with self.sessions.begin() as session:
+            family = self._invited_family(session, token)
+            if family is None:
+                return Invitation("invalid")
+            state = self._state(session, family, user_id)
+            if state.status in ("locked", "accounts_full"):
+                return state
+            if family.locked_at is not None:
+                return Invitation("locked", state.children, state.seats_left)
+
+            is_member = state.status == "member"
+            name_hash = self.names.hash(name)
+            if any(child.name_hash == name_hash for child in self._children(session, family.id)):
+                if is_member:
+                    return state  # Already confirmed. This does not clear earlier wrong names.
+            elif state.status == "known_child":
+                return self._failed(session, family, user_id, state)
+            elif is_member and state.seats_left == 0:
+                return Invitation("seats_full", state.children)
+            else:
+                student = self._free_student(session, family.term_id, name_hash)
+                if student is None:
+                    return self._failed(session, family, user_id, state)
+                session.add(FamilyChild(family_id=family.id, student_id=student.id))
+                self._audit(session, user_id, "confirm_child", family.id, student_id=student.id)
+            if not is_member:
+                session.add(FamilyMember(family_id=family.id, user_id=user_id))
+                self._audit(session, user_id, "join_family", family.id)
+            family.failed_attempts = 0
+            session.flush()
+            return self._state(session, family, user_id)
+
+    def _free_student(self, session: Session, term_id: int, name_hash: str) -> Student | None:
+        """The only student with this name, unless another family already has them."""
+        students = session.scalars(
+            select(Student).where(Student.term_id == term_id, Student.name_hash == name_hash)
+            .with_for_update()
+        ).all()
+        if len(students) != 1:
+            return None
+        taken = session.scalar(select(FamilyChild).where(FamilyChild.student_id == students[0].id))
+        return None if taken else students[0]
+
+    def _failed(self, session: Session, family: Family, user_id: int, state: Invitation) -> Invitation:
+        family.failed_attempts += 1
+        left = MAX_FAILED_ATTEMPTS - family.failed_attempts
+        if left > 0:
+            return Invitation("not_matched", state.children, state.seats_left, left)
+        family.locked_at = self.clock()
+        self._audit(session, user_id, "lock_family", family.id)
+        return Invitation("locked", state.children, state.seats_left)
+
+    # Administration
+
+    def _audit(self, session: Session, actor_id: int | None, action: str, family_id: int, **details) -> None:
+        session.add(AuditEvent(
+            actor_user_id=actor_id, action=action, details={"family_id": family_id, **details},
+        ))
+
+    def _family(self, session: Session, family_id: int) -> Family:
+        family = session.get(Family, family_id, with_for_update=True)
+        if family is None:
+            raise FamilyError(f"No family with ID {family_id}.")
+        return family
+
+    def create(self, seats: int, label: str | None = None, actor_id: int | None = None) -> NewLink:
+        if not 1 <= seats <= MAX_SEATS:
+            raise FamilyError(f"Seats must be from 1 to {MAX_SEATS}.")
+        token = secrets.token_urlsafe(32)
+        with self.sessions.begin() as session:
+            family = Family(
+                term_id=self._open_term(session).id, seats=seats, link_hash=_hash(token),
+                encrypted_label=self.cipher.encrypt(label.strip()) if label and label.strip() else None,
+            )
+            session.add(family)
+            session.flush()
+            self._audit(session, actor_id, "create_family", family.id, seats=seats)
+            return NewLink(family.id, token)
+
+    def replace_link(self, family_id: int, actor_id: int | None = None) -> NewLink:
+        """Make a new link. The old one stops working, and members keep their access."""
+        token = secrets.token_urlsafe(32)
+        with self.sessions.begin() as session:
+            self._family(session, family_id).link_hash = _hash(token)
+            self._audit(session, actor_id, "replace_family_link", family_id)
+        return NewLink(family_id, token)
+
+    def unlock(self, family_id: int, actor_id: int | None = None) -> None:
+        with self.sessions.begin() as session:
+            family = self._family(session, family_id)
+            family.locked_at, family.failed_attempts = None, 0
+            self._audit(session, actor_id, "unlock_family", family_id)
+
+    def set_seats(self, family_id: int, seats: int, actor_id: int | None = None) -> None:
+        if not 1 <= seats <= MAX_SEATS:
+            raise FamilyError(f"Seats must be from 1 to {MAX_SEATS}.")
+        with self.sessions.begin() as session:
+            family = self._family(session, family_id)
+            if (
+                seats < len(self._children(session, family_id))
+                or seats + EXTRA_ACCOUNTS < self._count_members(session, family_id)
+            ):
+                raise FamilyError("The family already has more children or accounts than that allows.")
+            family.seats = seats
+            self._audit(session, actor_id, "set_family_seats", family_id, seats=seats)
+
+    def remove_member(self, family_id: int, user_id: int, actor_id: int | None = None) -> None:
+        with self.sessions.begin() as session:
+            self._family(session, family_id)
+            member = session.get(FamilyMember, (family_id, user_id))
+            if member is None:
+                raise FamilyError("That account is not in this family.")
+            session.delete(member)
+            self._audit(session, actor_id, "remove_family_member", family_id, user_id=user_id)
+
+    def find_students(self, name: str) -> list[tuple[int, str, str]]:
+        """Student ID, grade, and section for a full name in the current term."""
+        with self.sessions() as session:
+            rows = session.execute(
+                select(Student.id, Section.grade, Section.name)
+                .join(Section, Section.id == Student.section_id)
+                .where(Student.term_id == self._open_term(session).id,
+                       Student.name_hash == self.names.hash(name))
+                .order_by(Student.id)
+            )
+            return [tuple(row) for row in rows]
+
+    def link_child(self, family_id: int, student_id: int, actor_id: int | None = None) -> None:
+        """Link one student directly, for example when two students share a full name."""
+        with self.sessions.begin() as session:
+            family = self._family(session, family_id)
+            student = session.get(Student, student_id, with_for_update=True)
+            if student is None or student.term_id != family.term_id:
+                raise FamilyError(f"No student with ID {student_id} in this family's term.")
+            if session.scalar(select(FamilyChild).where(FamilyChild.student_id == student_id)):
+                raise FamilyError("That student is already in a family.")
+            if len(self._children(session, family_id)) >= family.seats:
+                raise FamilyError("The family has no free seat.")
+            session.add(FamilyChild(family_id=family_id, student_id=student_id))
+            self._audit(session, actor_id, "link_child", family_id, student_id=student_id)
+
+    def carry_over(self, actor_id: int | None = None) -> CarryOver:
+        """Move families of earlier terms to the current term by exact full name.
+
+        A family moves when at least one child matches. Children without a single free match
+        are left out and their seats become free. The administrator reviews those families.
+        """
+        moved = carried = 0
+        review = []
+        with self.sessions.begin() as session:
+            term = self._open_term(session)
+            families = session.scalars(
+                select(Family).where(Family.term_id != term.id).order_by(Family.id).with_for_update()
+            ).all()
+            for family in families:
+                old = self._children(session, family.id)
+                matches = [self._free_student(session, term.id, child.name_hash) for child in old]
+                new_ids = {student.id for student in matches if student is not None}
+                if len(new_ids) < len(old) or not old:
+                    review.append(family.id)
+                if not new_ids:
+                    continue
+                for child in old:
+                    session.delete(session.get(FamilyChild, (family.id, child.id)))
+                session.flush()
+                session.add_all(FamilyChild(family_id=family.id, student_id=item) for item in sorted(new_ids))
+                family.term_id = term.id
+                session.flush()
+                moved, carried = moved + 1, carried + len(new_ids)
+                self._audit(session, actor_id, "carry_over_family", family.id, children=len(new_ids))
+        return CarryOver(moved, carried, review)
+
+    def describe(self) -> list[str]:
+        """One line per family for the local command, with masked emails and no child names."""
+        lines = []
+        with self.sessions() as session:
+            rows = session.execute(
+                select(Family, Term).join(Term, Term.id == Family.term_id).order_by(Family.id)
+            )
+            for family, term in rows.all():
+                members = session.scalars(
+                    select(AppUser).join(FamilyMember, FamilyMember.user_id == AppUser.id)
+                    .where(FamilyMember.family_id == family.id).order_by(AppUser.id)
+                ).all()
+                label = self.cipher.decrypt(family.encrypted_label).value if family.encrypted_label else "-"
+                emails = ", ".join(
+                    f"{user.id}:{mask_email(self.cipher.decrypt(user.encrypted_email).value)}" for user in members
+                )
+                lines.append(
+                    f"{family.id}  {label}  children {len(self._children(session, family.id))}/{family.seats}"
+                    f"  accounts {len(members)}/{family.seats + EXTRA_ACCOUNTS}"
+                    f"  {'LOCKED' if family.locked_at else 'open'}"
+                    f"{'' if term.is_current else '  earlier term'}  [{emails}]"
+                )
+        return lines
+
+
+class InvitationRequest(BaseModel):
+    invite: str = Field(min_length=1, max_length=100)
+
+
+class NameRequest(InvitationRequest):
+    name: str = Field(min_length=1, max_length=200)
+
+
+def family_router(families: Families, auth: Auth) -> APIRouter:
+    router = APIRouter(include_in_schema=False)
+
+    # The link value travels in the request body, so it does not reach access logs.
+    @router.post("/family/invitation")
+    def invitation(
+        body: InvitationRequest, response: Response, user: SignedInUser = Depends(auth.current_user),
+    ) -> Invitation:
+        response.headers.update(NO_STORE)
+        return families.invitation(body.invite, user.user_id)
+
+    @router.post("/family/name")
+    def name(
+        body: NameRequest, response: Response, user: SignedInUser = Depends(auth.current_user),
+    ) -> Invitation:
+        response.headers.update(NO_STORE)
+        return families.submit_name(body.invite, user.user_id, body.name)
+
+    return router
+
+
+def families_for(auth: Auth | None) -> Families | None:
+    """Family links need sign-in. The name lookup key must then be available."""
+    return Families(auth.cipher, load_name_index(), auth.sessions) if auth is not None else None
+
+
+def main(argv: Sequence[str] | None = None, output: TextIO = stdout, families: Families | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Manage family links. Runs on the server machine only.")
+    commands = parser.add_subparsers(dest="command", required=True)
+
+    def command(name: str, text: str, *numbers: str) -> argparse.ArgumentParser:
+        added = commands.add_parser(name, help=text)
+        for number in numbers:
+            added.add_argument(number, type=int)
+        return added
+
+    command("list", "List families with counts, accounts, and lock state.")
+    command("create", "Create a family and print its link once.", "seats").add_argument("--label")
+    command("replace-link", "Print a new link and stop the old one.", "family_id")
+    command("unlock", "Allow names again after three wrong attempts.", "family_id")
+    command("seats", "Change the number of children.", "family_id", "seats")
+    command("remove-member", "Remove one account from a family.", "family_id", "user_id")
+    command("find-student", "Show the student IDs for a full name.").add_argument("name")
+    command("link-child", "Link one student ID to a family.", "family_id", "student_id")
+    command("carry-over", "Move families to the current term by exact full name.")
+    args = parser.parse_args(argv)
+
+    def say(text: str) -> None:
+        print(text, file=output)
+
+    def show(link: NewLink) -> None:
+        base = os.getenv("PUBLIC_URL", DEFAULT_PUBLIC_URL).rstrip("/")
+        say(f"Family {link.family_id}. This link is shown only once:")
+        say(f"{base}/#invite={link.token}")
+
+    try:
+        families = families or Families(load_cipher(), load_name_index(), make_session_factory(make_engine()))
+        match args.command:
+            case "list":
+                for line in families.describe() or ["No families yet."]:
+                    say(line)
+            case "create":
+                show(families.create(args.seats, args.label))
+            case "replace-link":
+                show(families.replace_link(args.family_id))
+            case "unlock":
+                families.unlock(args.family_id)
+                say("The family link is unlocked.")
+            case "seats":
+                families.set_seats(args.family_id, args.seats)
+                say(f"The family now has {args.seats} seats.")
+            case "remove-member":
+                families.remove_member(args.family_id, args.user_id)
+                say("The account was removed. Replace the link too, or the account can join again.")
+            case "find-student":
+                students = families.find_students(args.name)
+                for student_id, grade, section in students:
+                    say(f"Student {student_id}: grade {grade}, section {section}")
+                if not students:
+                    say("No student in the current term has this full name.")
+            case "link-child":
+                families.link_child(args.family_id, args.student_id)
+                say("The student was linked to the family.")
+            case "carry-over":
+                result = families.carry_over()
+                say(f"Moved {result.families} families with {result.children} children to the current term.")
+                if result.families_to_review:
+                    say("Review these families: " + ", ".join(map(str, result.families_to_review)))
+        return 0
+    except (FamilyError, SecretKeyError) as error:
+        say(str(error))
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -124,6 +124,9 @@ never reads a parent's Google data. The session rules are in
 
 ## Family links and guided Classroom enrollment
 
+The one-account rule in this record was replaced on 2026-12-27. See
+[One family invitation for the whole term](#one-family-invitation-for-the-whole-term).
+
 The owner described the onboarding workflow. At the start of each term the administrator
 uploads the student list with each student's full four-part name, grade, and section,
 and uploads each class's invite link and class code. The administrator creates a private
@@ -335,3 +338,22 @@ The alternative was a language model now. It would understand freer wording, but
 provider, its cost, and the privacy rules for outside requests are still open. Keyword
 rules miss unusual wording and need new words over time. They can stay as a free first
 step in front of a model later.
+
+## One family invitation for the whole term
+
+The owner decided on 2026-12-27 that a family link opens the web page as an invitation and
+works until the end of the term. The father, the mother, and the student get the same
+access, and any of them may join the Classroom classes. A student uses the assistant if
+they have a phone. Android work is postponed, and phase 3 is planned next.
+
+This replaces the earlier rule that bound a link to the first Google account that opened
+it. That rule gave stronger protection against a forwarded link, but it needed a separate
+link for every family member.
+
+The owner approved four limits the same day. A family may have as many accounts as its
+seats plus two. A new account must type the full name of a child already confirmed in the
+family. The administrator adds a seat to add a child later. Access stops at the end of the
+term and resumes when the child's full name matches exactly one student in the new list. A
+new link for every term was rejected because it repeats the work for every family. The
+details are in the [phase 3 plan](../implementation/PHASE_3_PLAN.md). Nothing is
+implemented yet.

@@ -24,7 +24,7 @@ The MVP covers all school Classroom courses through four authorized accounts. A 
 | Domain terms | [School domain](docs/domain/SCHOOL_DOMAIN.md) |
 | Workflows | [Invitations](docs/workflows/ACCESS_AND_INVITATIONS.md) · [Summaries](docs/workflows/DAILY_AND_WEEKLY_SUMMARIES.md) · [Administration](docs/workflows/ADMIN_OPERATIONS.md) |
 | Privacy and technical decisions | [Privacy and access control](docs/security/PRIVACY_AND_ACCESS_CONTROL.md) · [Decision log](docs/decisions/README.md) |
-| Verification and delivery | [Test plan](docs/testing/TEST_PLAN.md) · [Delivery plan](docs/implementation/DELIVERY_PLAN.md) |
+| Verification and delivery | [Test plan](docs/testing/TEST_PLAN.md) · [Delivery plan](docs/implementation/DELIVERY_PLAN.md) · [Phase 3 plan](docs/implementation/PHASE_3_PLAN.md) |
 
 ## Open Work
 

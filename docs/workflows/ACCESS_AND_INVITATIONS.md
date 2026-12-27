@@ -12,35 +12,41 @@ The administrator completes these steps at the start of each term.
 2. Prepare the Classroom classes for every section.
 3. For each class, upload its invite link and class code to the dashboard, linked to its section and subject.
 
-## Parent Onboarding
+## Family Onboarding
 
 ### Family link
 
-1. The administrator creates a private family link from the dashboard and sets its number of seats to the number of children the family has at the school, for example 3.
-2. The administrator sends the link to the parent manually, for example through WhatsApp.
-3. The link works only for the first Google account that opens it. Each verified child uses one seat. When the seats are used, the link accepts no more children.
+1. The administrator creates one private link for the family and sets its number of seats to the number of children the family has at the school, for example 3.
+2. The administrator sends the link manually, for example through WhatsApp.
+3. The link opens the web page as an invitation. It works until the end of the term.
+4. The father, the mother, and the student may each join with their own Google account and get the same access. A student joins if they have a phone. The family may have as many accounts as its seats plus two, for example 5 accounts for 3 children.
 
 ### Child verification
 
-1. The parent opens the link and signs in with Google.
-2. The assistant asks how many children the parent has at the school, up to the link's seat count.
-3. For each child in turn, the assistant asks for the child's full four-part name.
-4. The server searches the current term student list. It accepts the name only when it matches exactly one student. It then links that student's grade and section to the parent account and uses one seat.
-5. A name that matches no student, or more than one student, reveals nothing. After three failed attempts, the link locks until the administrator reviews it.
+1. The first member opens the link and signs in with Google.
+2. The assistant asks for each child's full four-part name, up to the number of seats.
+3. The server searches the current term student list. It accepts the name only when it matches exactly one student. It then links that student's grade and section to the family and uses one seat.
+4. Another member opens the same link, signs in, and types the full four-part name of one child already confirmed in the family.
+5. A name that matches no student, or more than one student, reveals nothing. After three failed attempts in a row, the link locks for new accounts and new children until the administrator reviews it. Members who already joined keep their access.
 
 Matching ignores differences in spacing and common Arabic spelling variants, such as forms of hamza on alef and a final taa marbuta written as haa. It never ignores a missing or different name part.
 
 ### Guided Classroom enrollment
 
-The assistant repeats these steps for each verified child.
+The father, the mother, or the student may join the classes. The assistant repeats these steps for each verified child.
 
-1. Send the download link for the Google Classroom app and ask whether the parent installed it.
+1. Send the download link for the Google Classroom app and ask whether it is installed.
 2. After a yes, send the invite link for the section's first subject and ask whether the subject was added.
 3. After a yes, send the next subject's invite link. Continue until every subject of the section is added.
 4. If an invite link fails, send that subject's class code and explain how to join in the Classroom app with the plus (+) button. Then continue with the next subject.
-5. When every subject is added, ask whether the parent wants the study plan for a specific subject or this week's summary for the child's grade and section, for example grade 5 section B.
+5. When every subject is added, ask whether the family wants the study plan for a specific subject or this week's summary for the child's grade and section, for example grade 5 section B.
 
-After onboarding, the parent can ask about a child by name. The server resolves the section internally.
+After onboarding, any member can ask about a child by name. The server resolves the section internally.
+
+### Changes and end of term
+
+- To add a child later, the administrator adds a seat to the same family. The family confirms the child's name through the same link.
+- When the term ends, the link and access to section content stop. After the new list is uploaded, a child whose full name matches exactly one student moves to the new section, and the family needs no new link. The administrator reviews the rest.
 
 ## Staff
 
@@ -48,8 +54,4 @@ The administrator creates a private invitation and selects authorized sections. 
 
 ## Open Questions
 
-- Which Google account joins the Classroom classes: the parent's or the child's.
-- Whether students sign in to the assistant themselves, and how.
-- Whether a second parent, such as the mother, gets access, and how. The earlier flow had the father invite the mother with administrator approval.
 - Where each subject's study plan comes from.
-- How long a family link stays valid, and how the administrator adds a child to a family later.

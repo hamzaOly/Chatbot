@@ -4,8 +4,7 @@
 
 | Role | General school information | Study content | Administrative tools |
 |---|---|---|---|
-| Approved parent | Yes | Sections of children verified through the family link | None. A second parent's access remains open. |
-| Approved student | Yes | Approved section | None |
+| Family member: father, mother, or student | Yes | Sections of all children verified in the family | None |
 | Approved staff | Yes | Sections assigned by the administrator | None |
 | Administrator | Yes | Within administrative review permissions | Invitations, mappings, imports, statistics, and archive |
 
@@ -13,8 +12,11 @@ Check identity and grants on the server before retrieving section content or dis
 
 ## Family Links and Class Invitations
 
-- A four-part name is not secret, so the private family link is the main protection and the name is a confirmation. Generate each link from a long random value. Store only its hash. Bind it to the first Google account that opens it.
-- A link accepts no more children than its seats. Three failed name attempts lock it until the administrator reviews it. A failed attempt reveals nothing about whether a student exists.
+- A four-part name is not secret, so the private family link is the main protection and the name is a confirmation. Generate each link from a long random value. Store only its hash. Keep the value after `#` in the address so that it does not reach access logs.
+- A link works until the end of the term and can be forwarded, so it has limits. It accepts no more children than its seats and no more accounts than its seats plus two. Each new account must type the full four-part name of a child already confirmed in the family. The administrator can see how many accounts joined, remove one, or replace the link.
+- Section access stops when the term ends. After the new list is uploaded, a child whose full name matches exactly one student moves to the new section. The administrator reviews the rest.
+- A student sees the sections of siblings in the same family. This is section-wide content without grades or submissions.
+- Three failed name attempts in a row lock the link for new accounts and new children until the administrator reviews it. A failed attempt reveals nothing about whether a student exists.
 - Anyone with a class invite link or class code can ask to join that class. Show them only to a family with a verified child in that section, and only for that section. Keep them out of logs, question statistics, and model requests.
 
 ## Sessions

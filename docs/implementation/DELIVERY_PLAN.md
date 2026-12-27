@@ -24,11 +24,13 @@ The schedule is flexible. Each transition requires the owner's approval. Source 
 
 ## 3. Dashboard, Invitations, and Records
 
+The [phase 3 plan](PHASE_3_PLAN.md) has the milestones and rules.
+
 - **Goal and scope:** Implement the term student list, class invite links and codes, family links with seats, child verification by four-part name, guided Classroom enrollment, and staff grants.
 - **Files and components:** Admin interface in `apps/client/` and authorization, family link, onboarding, and import code in `apps/api/`.
-- **Prerequisites:** Approved Excel template, update and duplicate policy, family link expiry, retention policy, and answers to the open questions in [Sign-in and Invitations](../workflows/ACCESS_AND_INVITATIONS.md#open-questions).
+- **Prerequisites:** Approved Excel template, update and duplicate policy, retention policy, and answers to the open questions in [Sign-in and Invitations](../workflows/ACCESS_AND_INVITATIONS.md#open-questions).
 - **Steps:** Validate the term student list import, store class invite links and codes, create family links with seats, verify children by name, and build the guided enrollment conversation with the class code fallback.
-- **Tests and acceptance:** T-06 through T-08 and the import portion of T-09. Confirm seat limits, account binding, lockout after failed names, and the class code fallback.
+- **Tests and acceptance:** T-06 through T-08 and the import portion of T-09. Confirm seat and account limits, joining by a second member, lockout after failed names, and the class code fallback.
 - **Risks and approval:** Conflicting records, incorrect invite use, and stale access. Approve the behavior before enabling section content.
 
 ## 4. Lessons, Homework, and Summaries

@@ -62,7 +62,7 @@ Recorded on 2026-12-26 at commit `9cde9fd`. Environment: Ubuntu, Python 3.14.4, 
 | U-10 | The weekly summary, holiday handling, and posts published on Friday or Saturday. | Not implemented. The holiday rule still needs the owner's decision. |
 | U-11 | Four-part names typed by parents match the term student list despite spacing and common Arabic spelling variants, without accepting a different name part. | Phase 3 with synthetic names, then the pilot |
 | U-12 | Class invite links open the join screen in the Classroom app on Android and iPhone, and joining by class code with the plus (+) button works for personal Gmail accounts. | Pilot, T-07 |
-| U-13 | Which Google account joins the classes, the parent's or the child's. | Owner decision. See the open questions in Sign-in and Invitations. |
+| U-13 | Which Google account joins the classes, the parent's or the child's. | Closed 2026-12-27 by the owner: the father, the mother, or the student may join. |
 | U-14 | The sign-in project's user cap counter stays at 0 after real parent sign-ins, confirming that basic scopes are not capped. | Three accounts signed in on 2026-12-26 (V-23). The owner still needs to check the counter on the Audience page of `al-safwa-signin`, and again after the first parents sign in. |
 
 ## Phase 2 Checks

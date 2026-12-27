@@ -98,7 +98,8 @@ class ClassImportTests(ClassCase):
                     "problems": [{"row": 3, "codes": codes, "same_as_row": None}], "changes": None})
         double = self.check(MATH, row(5, "b", "MATH", "fakema9")).json()["problems"]
         self.assertEqual(double, [{"row": 3, "codes": ["class_duplicate"], "same_as_row": 2}])
-        self.assertEqual(self.check([*MATH, "extra"]).json()["problems"][0]["codes"], ["class_columns"])
+        self.assertEqual(self.check([*MATH, "Class name"]).json()["problems"], [])
+        self.assertEqual(self.check([*MATH, "Class name", "extra"]).json()["problems"][0]["codes"], ["class_columns"])
         for rows, headings, code in (([], HEADINGS, "no_classes"), ([SCIENCE], MATH, "class_headings")):
             self.assertEqual(self.check(*rows, headings=headings).json()["detail"], {"code": code})
         self.assertEqual(self.client.get("/admin/classes").json(), [])

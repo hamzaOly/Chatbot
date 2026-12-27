@@ -472,3 +472,16 @@ another can finish. Keeping it in the browser was rejected, because each phone w
 again. The answers belong to the child's place in the family and are deleted with it. They
 are the family's word: checking them with Google would need class rosters, which the reader
 accounts do not request.
+
+## Class links read from Google and reviewed in Excel
+
+The linked accounts can read class codes, so a local command prepares the class links file
+instead of the owner collecting it by hand. The grade, section, and subject are guessed from
+the class name with fixed rules, and an unclear value stays empty. The owner reviews the file
+and uploads it from the dashboard. Saving directly from Google was rejected, because a wrong
+guess would send families to another section's class.
+
+The original class name is a sixth column that the import ignores. The file holds join codes,
+so only its owner can read it on disk, and it should be deleted after the upload. The invite
+link is the class link with the code added, as in the links Classroom shows teachers. Google's
+API does not return that link itself, so one real test is needed first.

@@ -193,7 +193,7 @@
   "adminSkippedClass": "{subject}، الصف {grade}، الشعبة {section}. العائلات: {ids}",
   "adminClassFile": "ملف روابط الصفوف (‎.xlsx)",
   "adminCheckClasses": "فحص روابط الصفوف",
-  "adminClassHint": "سطر عناوين واحد، ثم الصف والشعبة والمادة ورابط الدعوة ورمز الصف. يمكن كتابة الصف والشعبة في عمود واحد.",
+  "adminClassHint": "سطر عناوين واحد، ثم الصف والشعبة والمادة ورابط الدعوة ورمز الصف. يمكن كتابة الصف والشعبة في عمود واحد. العمود السادس لاسم الصف اختياري ولا يُحفظ.",
   "adminClassChanges": "جديد: {added}. تغيّر: {updated}. بدون تغيير: {unchanged}. سيُحذف: {removed}.",
   "adminSaveClasses": "حفظ روابط الصفوف",
   "adminClassesSaved": "تم حفظ روابط الصفوف.",

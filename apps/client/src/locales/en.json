@@ -193,7 +193,7 @@
   "adminSkippedClass": "{subject}, grade {grade}, section {section}. Families: {ids}",
   "adminClassFile": "Class links file (.xlsx)",
   "adminCheckClasses": "Check the class links",
-  "adminClassHint": "One heading row, then the grade, section, subject, invite link, and class code. The grade and section may share one column.",
+  "adminClassHint": "One heading row, then the grade, section, subject, invite link, and class code. The grade and section may share one column. A sixth column for the class name is optional and is not saved.",
   "adminClassChanges": "New: {added}. Changed: {updated}. Unchanged: {unchanged}. To be removed: {removed}.",
   "adminSaveClasses": "Save the class links",
   "adminClassesSaved": "The class links were saved.",

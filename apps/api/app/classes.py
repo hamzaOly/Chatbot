@@ -97,7 +97,8 @@ def check_class_rows(rows: list[tuple[int, list[Any]]]) -> CheckedClasses:
     """Check every row under one heading row.
 
     The columns are grade, section, subject, invite link, and class code. The grade and
-    section may share the first column.
+    section may share the first column. With five columns, a sixth may hold the original class
+    name as a reminder. It is not read further or stored.
     """
     combined = not any(cell_text(value) for _, row in rows for value in row[4:])
     width = 4 if combined else 5
@@ -108,12 +109,13 @@ def check_class_rows(rows: list[tuple[int, list[Any]]]) -> CheckedClasses:
         raise StudentListError("no_classes", "The file has no classes.")
 
     classes, problems, first_row = [], [], {}
-    if any(cell_text(value) for value in rows[0][1][width:]):
+    allowed = width if combined else width + 1
+    if any(cell_text(value) for value in rows[0][1][allowed:]):
         problems.append(RowProblem(rows[0][0], ["class_columns"]))
     for number, row in rows[1:]:
         cells = [*row, *[None] * width]
         found, same_as_row = [], None
-        if any(cell_text(value) for value in row[width:]):
+        if any(cell_text(value) for value in row[allowed:]):
             found.append("class_columns")
         if combined:
             parsed = parse_class(cells[0])

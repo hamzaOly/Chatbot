@@ -19,6 +19,7 @@ This folder holds the FastAPI backend and the phase one feasibility tools. Every
 | [alembic/](alembic/) | Database migrations. [0001_reader_accounts.py](alembic/versions/0001_reader_accounts.py) creates the reader, OAuth state, and sync tables. [0002_sign_in_and_sessions.py](alembic/versions/0002_sign_in_and_sessions.py) creates the user, session, sign-in nonce, and audit tables. [0003_students_and_families.py](alembic/versions/0003_students_and_families.py) creates the term, section, student, and family tables. |
 | [app/google_oauth.py](app/google_oauth.py) | Reads the Web client file, builds the consent URL with PKCE, checks scopes and identity, and calls Google's token and revoke endpoints. |
 | [app/reader_accounts.py](app/reader_accounts.py) | Links each reader account once, stores its encrypted refresh token, refreshes access tokens, and serves the local admin routes. |
+| [app/class_file.py](app/class_file.py) | Prepares the class links Excel file from the linked accounts for review. |
 | [app/sync_measure.py](app/sync_measure.py) | Measures one read-only pass over every active course of the linked accounts and stores counts only in `sync_run`. |
 | [app/auth.py](app/auth.py) | Verifies Google sign-in, issues and checks the assistant's sessions, and serves the sign-in and session administration routes. |
 | [app/names.py](app/names.py) | Unifies spelling variants of student names and turns a name into a keyed hash. |
@@ -137,8 +138,18 @@ Use the [dashboard](../client/README.md) after importing the student list. The `
 | 3. Subject | Families follow the order of the rows. |
 | 4. Invite link | Starts with `https://classroom.google.com/c/`. |
 | 5. Class code | 5 to 12 English letters and numbers. |
+| 6. Class name | Optional reminder. It is ignored. |
 
 The file replaces the current term's class links. Families keep their progress for subjects that stay. This needs migration `0004`.
+
+The linked reader accounts can prepare this file. The command only reads from Google. Rows with an empty cell come first, and the owner completes or deletes them before the upload. Running it on real classes needs the owner's approval:
+
+```bash
+ADMIN_SETUP_KEY="$(cat ~/.config/al-safwa/admin-setup.key)" DATABASE_URL="postgresql+psycopg:///al_safwa_dev" \
+  "$venv_dir/bin/python" -m app.class_file ~/class-links.xlsx
+```
+
+The file holds class names and join codes. Keep it out of Git and messages, and delete it after the upload.
 
 ## Manage Family Links
 

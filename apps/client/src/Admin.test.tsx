@@ -168,7 +168,30 @@ test("search finds a family by child, and locked families come first", async () 
   expect(headings()).toHaveLength(1);
   expect(headings()[0]).toContain(translate("ar", "adminFamily", { id: "7" }));
   fireEvent.change(screen.getByRole("searchbox"), { target: { value: "nobody" } });
-  screen.getByText(ar.adminNoMatch);
+  replies["POST /admin/students/find"] = [];
+  await screen.findByText(ar.adminNoMatch);
+});
+
+test("the main search also shows students, linked or not, and explains a failure", async () => {
+  const student = { student_id: 21, name: "Omar Fakename", grade: "7", section: "A", family_id: null };
+  replies["POST /admin/students/find"] = [student, { ...student, student_id: 22, name: "Omar Otherfake", family_id: 4 }];
+  render(<App />);
+  const search = await screen.findByRole("searchbox");
+  for (const value of ["o", "om", "omar"]) fireEvent.change(search, { target: { value } });
+  screen.getByText(ar.adminSearching);
+  await screen.findByText(translate("ar", "adminUnlinked", { name: "Omar Fakename", grade: "7", section: "A" }));
+  screen.getByText(translate("ar", "adminInFamily", { name: "Omar Otherfake", grade: "7", section: "A", id: "4" }));
+  expect(screen.queryByText(ar.adminNoMatch)).toBeNull();
+  const sent = calls.filter((call) => call.key === "POST /admin/students/find");
+  expect(sent.map((call) => JSON.parse(call.body as string))).toEqual([{ name: "omar" }]);
+
+  replies["POST /admin/students/find"] = refused("no_term");
+  fireEvent.change(search, { target: { value: "omar f" } });
+  expect(screen.queryByText(ar.adminLinkHint)).toBeNull();
+  await screen.findByText(ar.error_no_term);
+  replies["POST /admin/students/find"] = new Response("{}", { status: 401 });
+  fireEvent.change(search, { target: { value: "omar fa" } });
+  await waitFor(() => expect(screen.queryByRole("searchbox")).toBeNull());
 });
 
 test("search ignores spelling variants, word order, and the kind of digits", () => {

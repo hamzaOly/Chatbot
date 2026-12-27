@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type RefObject } from "react";
 import { adminApi, type Account, type CheckedList, type Family, type FoundStudent, type NewLink, type RowProblem, type Term } from "./adminApi";
 import { ApiError } from "./api";
 import { codeKey, formatDate, type Language, type TextKey } from "./i18n";
@@ -32,6 +32,8 @@ export function rowRanges(rows: number[]) {
 
 /** The server returns at most this many students for one search. */
 const MAX_FOUND_STUDENTS = 20;
+/** Wait for a pause in typing before asking the server. */
+const SEARCH_DELAY = 300;
 
 /** Every typed word must appear in the family's number, label, or children, in any order. */
 export function matchesFamily(family: Family, heading: string, search: string) {
@@ -104,7 +106,7 @@ export function Admin({ language, t, onSessionEnded }: Props) {
       </div>
       <TermPanel term={term} language={language} t={t} run={run} />
       {term && <StudentPanel term={term} t={t} run={run} />}
-      {term && <FamilyPanel families={families} t={t} run={run} />}
+      {term && <FamilyPanel families={families} t={t} run={run} sessionEnded={sessionEnded} />}
       <AccountPanel language={language} t={t} run={run} />
     </main>
   );
@@ -236,16 +238,45 @@ function StudentPanel({ term, t, run }: { term: Term; t: Translate; run: Run }) 
   );
 }
 
-function FamilyPanel({ families, t, run }: { families: Family[]; t: Translate; run: Run }) {
+function FamilyPanel({ families, t, run, sessionEnded }: {
+  families: Family[]; t: Translate; run: Run; sessionEnded: RefObject<() => void>;
+}) {
   const [label, setLabel] = useState("");
   const [seats, setSeats] = useState("1");
   const [search, setSearch] = useState("");
+  const [students, setStudents] = useState<FoundStudent[] | null>(null);
+  const [searchError, setSearchError] = useState<TextKey | null>(null);
   const [link, setLink] = useState<NewLink | null>(null);
   const [copied, setCopied] = useState(false);
   const [carried, setCarried] = useState<{ families: number; children: number; families_to_review: number[] } | null>(null);
   const linkBox = useRef<HTMLDivElement>(null);
 
   useEffect(() => { if (link) linkBox.current?.scrollIntoView?.({ block: "center" }); }, [link]);
+
+  // Search again when the families change, because a student may have been linked or removed.
+  const query = search.trim();
+  useEffect(() => {
+    if (query.length < 2) return;
+    let current = true; // A slow reply must not replace the result of a newer search.
+    const timer = setTimeout(async () => {
+      try {
+        const result = await adminApi.findStudents(query);
+        if (current) { setStudents(result); setSearchError(null); }
+      } catch (reason) {
+        if (!current) return;
+        const error = reason instanceof ApiError ? reason : undefined;
+        if (error?.status === 401) sessionEnded.current();
+        else { setStudents(null); setSearchError(codeKey("error", error?.code, "connectionError")); }
+      }
+    }, SEARCH_DELAY);
+    return () => { current = false; clearTimeout(timer); };
+  }, [query, families, sessionEnded]);
+
+  function changeSearch(text: string) {
+    setSearch(text);
+    setStudents(null);
+    setSearchError(null);
+  }
 
   function show(next: NewLink | undefined) {
     if (!next) return;
@@ -310,11 +341,29 @@ function FamilyPanel({ families, t, run }: { families: Family[]; t: Translate; r
           {carried.families_to_review.length > 0 && t("adminReview", { ids: carried.families_to_review.join(", ") })}
         </p>
       )}
-      {families.length > 0 && (
-        <input className="search" type="search" value={search} aria-label={t("adminSearch")}
-          placeholder={t("adminSearch")} onChange={(event) => setSearch(event.target.value)} />
-      )}
-      {shown.length === 0 && <p>{t(families.length > 0 ? "adminNoMatch" : "adminNoFamilies")}</p>}
+      <input className="search" type="search" maxLength={200} value={search} aria-label={t("adminSearch")}
+        placeholder={t("adminSearch")} onChange={(event) => changeSearch(event.target.value)} />
+      <div role="status">
+        {!query && families.length === 0 && <p>{t("adminNoFamilies")}</p>}
+        {searchError && <p className="notice">{t(searchError)}</p>}
+        {query.length > 1 && !students && !searchError && <p>{t("adminSearching")}</p>}
+        {query && shown.length === 0 && (students?.length === 0 || query.length < 2) && <p>{t("adminNoMatch")}</p>}
+        {students && students.length > 0 && (
+          <div className="result">
+            <ul className="rows">
+              {students.map(({ student_id, name, grade, section, family_id }) => (
+                <li key={student_id}>
+                  {family_id === null
+                    ? t("adminUnlinked", { name, grade, section })
+                    : t("adminInFamily", { name, grade, section, id: String(family_id) })}
+                </li>
+              ))}
+            </ul>
+            {students.length === MAX_FOUND_STUDENTS && <p>{t("adminManyFound")}</p>}
+            {students.some((student) => student.family_id === null) && <small>{t("adminLinkHint")}</small>}
+          </div>
+        )}
+      </div>
       {shown.map((family) => <FamilyCard key={family.family_id} family={family} t={t} run={run} onLink={show} />)}
     </section>
   );

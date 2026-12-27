@@ -79,7 +79,7 @@ Start with 3.1 to 3.3, using local commands for administration. They prove the a
 
 **Result of 3.4:** on 2026-12-27 the Arabic dashboard was implemented in `app/admin.py` and `apps/client/src/Admin.tsx`. It sets the term, checks and imports the Excel list, and manages families, locked links, and accounts. It can also remove a child confirmed by mistake. 154 API tests and 37 client tests pass (V-29). The owner opened the dashboard with a real account and checked two files. Both were refused because of their columns, so the import now also accepts the grade and section in one column. No installation or migration was needed.
 
-**Deletion and search:** on 2026-12-27 the owner approved the retention periods. `app/retention.py` deletes what is due after confirmation, and the dashboard deletes an account found by its full email. The dashboard searches now accept part of a name and spelling variants. 163 API tests and 39 client tests pass (V-31, V-32). No installation or migration was needed.
+**Deletion and search:** on 2026-12-27 the owner approved the retention periods. `app/retention.py` deletes what is due after confirmation, and the dashboard deletes an account found by its full email. The dashboard searches now accept part of a name and spelling variants, and the main search also shows students who are not in a family. 163 API tests and 40 client tests pass (V-31, V-32). No installation or migration was needed.
 
 ## Tests
 

@@ -53,3 +53,14 @@ export function formatDate(language: Language, day: string, withYear = false) {
     ...(withYear ? { year: "numeric" } : { weekday: "long" }),
   }).format(new Date(`${day}T00:00:00Z`));
 }
+
+const dayParts = ["weekday", "day", "month"] as const;
+
+/** Format a calendar date inside a sentence, without a comma: "Thursday", "Thursday 24", or "Thursday 24 December". */
+export function formatDay(language: Language, day: string, last: (typeof dayParts)[number] = "month") {
+  const parts = new Intl.DateTimeFormat(locales[language], {
+    weekday: "long", day: "numeric", month: "long", timeZone: "UTC",
+  }).formatToParts(new Date(`${day}T00:00:00Z`));
+  return dayParts.slice(0, dayParts.indexOf(last) + 1)
+    .map((type) => parts.find((part) => part.type === type)?.value).join(" ");
+}

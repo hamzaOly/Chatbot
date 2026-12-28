@@ -2,12 +2,15 @@
 
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
+from operator import attrgetter
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
 from .families import Families
-from .homework import AMMAN, ONE_DAY, HomeworkAnswer, HomeworkItem, Topic, summary_window
+from .homework import (
+    AMMAN, ONE_DAY, HomeworkAnswer, HomeworkItem, Topic, is_school_day, summary_day, summary_window, week_summary,
+)
 from .models import ClassInvite, ClassPost, Holiday, SyncRun, Term
 
 
@@ -31,11 +34,14 @@ def last_due_read(now: datetime) -> datetime:
     )
 
 
-def term_holidays(session: Session) -> set[date]:
-    """Every day of the current term's holidays."""
-    holidays = session.scalars(select(Holiday).join(Term, Term.id == Holiday.term_id).where(Term.is_current))
+def term_holidays(session: Session) -> dict[date, str]:
+    """Every day of the current term's holidays, with the holiday's name."""
+    holidays = session.scalars(
+        select(Holiday).join(Term, Term.id == Holiday.term_id).where(Term.is_current)
+        .order_by(Holiday.starts_on, Holiday.id)
+    )
     return {
-        item.starts_on + timedelta(days=number)
+        item.starts_on + timedelta(days=number): item.name
         for item in holidays for number in range((item.ends_on - item.starts_on).days + 1)
     }
 
@@ -51,11 +57,16 @@ class StoredPosts:
     families: Families
     topic: Topic
 
-    def answer_for(self, section_id: str) -> HomeworkAnswer:
+    def answer_for(self, section_id: str, whole_week: bool = False) -> HomeworkAnswer:
+        """The current day's summary, or the week's. A day without school always shows the week's."""
         now = self.families.clock().astimezone(AMMAN)
         needed = last_due_read(now)
+        week = None
         with self.families.sessions() as session:
-            day, start, end = summary_window(now, term_holidays(session))
+            holidays = term_holidays(session)
+            day, start, end = summary_window(now, holidays)
+            if whole_week or not is_school_day(day, holidays):
+                week, start = week_summary(day, holidays)
             # The classes are read before their posts, so posts are never older than read_at says.
             classes = session.scalars(
                 select(ClassInvite).join(Term, Term.id == ClassInvite.term_id)
@@ -74,8 +85,10 @@ class StoredPosts:
         listed: dict[str, list[HomeworkItem]] = {topic: [] for topic in (self.topic, *ANNOUNCED)}
         announced: dict[tuple[str, date], HomeworkItem] = {}
         for post in posts:
-            about = subjects[post.class_invite_id]
-            item = HomeworkItem(post.title, post.link, post.published_at.astimezone(AMMAN).date(), list(about))
+            about, published_at = subjects[post.class_invite_id], post.published_at.astimezone(AMMAN)
+            item = HomeworkItem(
+                post.title, post.link, published_at.date(), summary_day(published_at, day, holidays), list(about),
+            )
             if post.kind == "announcement" and post.title:
                 # The school publishes some announcements in every class. Each is listed once, with all its subjects.
                 # Versions of a long one can differ after the part that a title shows, so the titles are compared.
@@ -85,21 +98,27 @@ class StoredPosts:
                     continue
             listed[post.topic].append(item)
         items = listed[self.topic]
+        if week is not None:
+            # A week can be long, so its newest posts come first. One day keeps the order of its subjects.
+            items.sort(key=attrgetter("summary_date"), reverse=True)
+            for topic in ANNOUNCED:
+                listed[topic].sort(key=attrgetter("published_on"), reverse=True)
+        period = f"for {day}" if week is None else f"from {week.first} to {day}"
         checked = [item.read_at for item in classes if item.read_at is not None and item.read_at >= needed]
         unchecked = [item.subject for item in classes if item.read_at is None or item.read_at < needed]
         if not classes:
             status, message = "no_classes", "No classes are linked to this section."
         elif items:
-            status, message = "found", f"Published {self.topic} for {day}."
+            status, message = "found", f"Published {self.topic} {period}."
         elif not unchecked:
-            status, message = "empty", f"No published {self.topic} for {day}."
+            status, message = "empty", f"No published {self.topic} {period}."
         elif checked:
-            status, message = "partial", f"No published {self.topic} for {day} in the checked subjects."
+            status, message = "partial", f"No published {self.topic} {period} in the checked subjects."
         else:
             status, message = "unverified", f"{self.topic.capitalize()} could not be verified."
         return HomeworkAnswer(
             status, message, items, day, unchecked, min(checked, default=None),
-            exams=listed["exams"], announcements=listed["announcements"],
+            exams=listed["exams"], announcements=listed["announcements"], week=week, holiday=holidays.get(day),
         )
 
 

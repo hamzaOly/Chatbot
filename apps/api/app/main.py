@@ -4,7 +4,7 @@ import os
 from collections.abc import Mapping
 from dataclasses import dataclass
 from secrets import compare_digest
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
@@ -91,6 +91,7 @@ def create_app(
 
     def answer_for_child(
         source: HomeworkAnswers | StoredPosts, children: Mapping[str, str], child_id: str, response: Response,
+        whole_week: bool = False,
     ) -> HomeworkAnswer:
         section_id = children.get(child_id)
         if section_id is None:
@@ -100,7 +101,7 @@ def create_app(
                 headers={"Cache-Control": "no-store"},
             )
         response.headers["Cache-Control"] = "no-store"
-        return source.answer_for(section_id)
+        return source.answer_for(section_id, whole_week)
 
     if auth is not None and (homework is not None or families is not None):
 
@@ -125,8 +126,10 @@ def create_app(
                 child_id: str,
                 response: Response,
                 user: Annotated[SignedInUser, Depends(auth.current_user)],
+                period: Literal["week"] | None = None,
             ) -> HomeworkAnswer:
-                return answer_for_child(source, grants.get(str(user.user_id), {}), child_id, response)
+                children = grants.get(str(user.user_id), {})
+                return answer_for_child(source, children, child_id, response, period == "week")
 
         for path, source in (("homework", homework), ("lessons", lessons)):
             if source is None and families is not None:

@@ -335,9 +335,10 @@ and homework was decided later, [with the stored posts](#what-counts-as-homework
 Parents can type or use two quick buttons. Keyword rules in the client find the topic and
 the child's first name. A follow-up such as "and Omar?" repeats the previous topic, and a
 question without a name is about the selected child. The chat says so when it does not
-understand, and when the question is about another day or the whole week. Typed text never
-leaves the browser. The Arabic keywords are in `ar.json`, so the language exception now
-covers the words the chat recognizes as well as the text it shows.
+understand, and when the question is about another day or an earlier week. A question about the
+current week is [answered](#the-weeks-summary-in-the-chat). Typed text never leaves the browser.
+The Arabic keywords are in `ar.json`, so the language exception now covers the words the chat
+recognizes as well as the text it shows.
 
 The alternative was a language model now. It would understand freer wording, but the
 provider, its cost, and the privacy rules for outside requests are still open. Keyword
@@ -754,3 +755,25 @@ too, so one rule covers every day.
 The three reads apply to every day. Reading only on school days was rejected, because posts of the days
 off would stay unseen until the next school day, and the schedule would have to follow the holidays.
 A full read takes seven minutes, so the additional reads cost little.
+
+## The week's summary in the chat
+
+On 2026-12-28 the owner approved answering with the whole week on days without school. The earlier idea
+was that the chat offers the summary and waits until the parent accepts it. That would add a step for
+every family before the same answer.
+
+A day and a week have the same address, with `?period=week` for the week. The server alone decides that
+a day off shows the week, so a page cannot miss the rule. The posts stay one list, and each post names
+the school day whose summary has it. The page puts them under their days. The alternative was a list of
+days that contain their posts. An open page with the earlier code would then have shown no posts until
+its update.
+
+A week has about 17 lines for one question, so the newest day comes first. A post appears under one day
+only, the same day as in the daily answers. Posts after the last school day belong to no such day yet,
+so they are marked as new.
+
+On the first school day of a week, the button shows the week before it together with that day. The new
+week alone would repeat the answer that is already on the screen.
+
+The chat does not answer about one chosen day, because the week shows each of its days. Earlier weeks
+are for the administrator only.

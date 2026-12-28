@@ -4,7 +4,10 @@ from unittest.mock import Mock, patch
 
 from fastapi.testclient import TestClient
 
-from app.homework import AMMAN, HomeworkAnswers, HomeworkAssignment, HomeworkReadError, is_school_day, summary_window
+from app.homework import (
+    AMMAN, HomeworkAnswers, HomeworkAssignment, HomeworkReadError, Week, is_school_day, summary_day, summary_window,
+    week_summary,
+)
 from app.main import create_app
 
 
@@ -18,7 +21,8 @@ HEADERS = {"Authorization": "Bearer fake-parent-a"}
 ASSIGNMENT = HomeworkAssignment(
     "section-a", "Practice fractions", "https://example.invalid/homework/fractions", MONDAY
 )
-LISTED = {"title": ASSIGNMENT.title, "source_link": ASSIGNMENT.source_link, "published_on": "2026-12-21", "subjects": []}
+LISTED = {"title": ASSIGNMENT.title, "source_link": ASSIGNMENT.source_link, "published_on": "2026-12-21",
+          "summary_date": "2026-12-21", "subjects": []}
 OTHER_SECTION = HomeworkAssignment(
     "section-b", "Practice decimals", "https://example.invalid/homework/decimals", MONDAY
 )
@@ -31,6 +35,9 @@ def march(day, hour=0, minute=0):
 
 def holidays(*days):
     return {date(2027, 3, day) for day in days}
+
+
+HOLIDAYS = ((), (1,), (3,), (4,), (7,), (2, 3), (4, 7), (1, 2, 3, 4), (3, 4, 5, 6, 7, 8), (9, 11, 14))
 
 
 class SummaryWindowTests(unittest.TestCase):
@@ -56,7 +63,7 @@ class SummaryWindowTests(unittest.TestCase):
                     self.assertEqual(summary_window(now, holidays(*days_off)), (date(2027, 3, day), start, end))
 
     def test_every_moment_belongs_to_one_school_day(self):
-        for days_off in ((), (1,), (3,), (4,), (7,), (2, 3), (4, 7), (1, 2, 3, 4), (3, 4, 5, 6, 7, 8), (9, 11, 14)):
+        for days_off in HOLIDAYS:
             with self.subTest(days_off=days_off):
                 off = holidays(*days_off)
                 windows = [summary_window(march(day, 12), off) for day in range(1, 32)
@@ -66,6 +73,56 @@ class SummaryWindowTests(unittest.TestCase):
                     self.assertLess(start, march(day.day))
                     self.assertGreaterEqual(end, march(day.day, 18))
                     self.assertEqual(end, next_start)
+                for day, start, end in windows:
+                    for moment in (start, march(day.day, 12), end - timedelta(minutes=1)):
+                        self.assertEqual(summary_day(moment, date(2027, 3, 31), off), day)
+
+
+class WeekSummaryTests(unittest.TestCase):
+    def test_a_week_starts_on_the_sunday_of_the_last_finished_school_day(self):
+        # Day 0 is Sunday 28 February.
+        this_week, next_week = march(1) - timedelta(days=3), march(5)
+        for days_off, cases in (
+            ((), ((1, 0, 1, this_week), (3, 0, 3, this_week), (5, 0, 4, this_week), (6, 0, 4, this_week),
+                  (7, 0, 7, this_week), (8, 7, 8, next_week), (12, 7, 11, next_week))),
+            ((4,), ((3, 0, 3, this_week), (4, 0, 3, this_week), (5, 0, 3, this_week), (8, 7, 8, march(4)))),
+            # Only the Sunday had school before this day off.
+            ((8,), ((8, 7, 7, next_week), (9, 7, 9, next_week))),
+            # A holiday can hide the start of a week, or a whole one.
+            ((4, 7, 8), ((8, 0, 3, this_week), (9, 0, 9, this_week), (10, 7, 10, march(4)))),
+            ((7, 8, 9, 10, 11), ((10, 0, 4, this_week), (13, 0, 4, this_week), (14, 0, 14, this_week),
+                                 (15, 14, 15, next_week))),
+        ):
+            for day, first, last, start in cases:
+                with self.subTest(day=day, days_off=days_off):
+                    week = Week(*(date(2027, 2, 28) + timedelta(days=number) for number in (first, last)))
+                    self.assertEqual(week_summary(date(2027, 3, day), holidays(*days_off)), (week, start))
+
+    def test_a_week_has_everything_from_the_answer_of_its_day(self):
+        for days_off in HOLIDAYS:
+            off = holidays(*days_off)
+            for number in range(1, 32):
+                with self.subTest(days_off=days_off, day=number):
+                    day, start, end = summary_window(march(number, 12), off)
+                    week, week_start = week_summary(day, off)
+                    self.assertLessEqual(week_start, start)
+                    # No school day is cut in two, so its posts are complete.
+                    self.assertGreaterEqual(summary_day(week_start, day, off), week.first)
+                    self.assertLess(summary_day(week_start - timedelta(minutes=1), day, off), week.first)
+                    # Posts after the last school day keep their own day, which makes them new.
+                    self.assertEqual(summary_day(end - timedelta(minutes=1), day, off), day)
+
+    def test_a_post_of_a_day_off_moves_to_the_next_school_day_when_it_comes(self):
+        thursday_evening, friday, holiday = march(4, 19), march(5, 10), march(7, 10)
+        for until, off, expected in (
+            (4, (), (4, None, None)), (6, (), (4, 5, None)), (7, (), (4, 7, 7)), (7, (7,), (4, 5, 7)),
+            (8, (7,), (4, 8, 8)), (6, (4,), (4, 5, None)), (7, (4,), (7, 7, 7)),
+        ):
+            for published_at, day in zip((thursday_evening, friday, holiday), expected, strict=True):
+                if day is not None:
+                    with self.subTest(until=until, off=off, published_at=published_at):
+                        self.assertEqual(summary_day(published_at, date(2027, 3, until), holidays(*off)),
+                                         date(2027, 3, day))
 
 
 class HomeworkAnswerTests(unittest.TestCase):
@@ -106,6 +163,8 @@ class HomeworkAnswerTests(unittest.TestCase):
                 "updated_at": None,
                 "exams": [],
                 "announcements": [],
+                "week": None,
+                "holiday": None,
             },
         )
 
@@ -125,6 +184,8 @@ class HomeworkAnswerTests(unittest.TestCase):
                 "updated_at": None,
                 "exams": [],
                 "announcements": [],
+                "week": None,
+                "holiday": None,
             },
         )
 

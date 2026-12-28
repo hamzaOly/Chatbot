@@ -3,8 +3,12 @@ export interface Child { child_id: string; name: string }
 export interface HomeworkItem {
   /** An announcement can be published for several subjects. Empty when the class covers every subject. */
   subjects: string[]; title: string | null; source_link: string | null; published_on: string;
+  /** The school day whose summary has the post. A post after the last school day keeps its own day. */
+  summary_date: string;
 }
 export type Topic = "homework" | "lessons";
+/** The days that a week's summary covers. The posts of days off after the last one are new. */
+export interface Week { first: string; last: string }
 export interface TopicAnswer {
   /** "partial" found nothing, and could check only some of the subjects. */
   status: "found" | "empty" | "partial" | "unverified" | "no_classes";
@@ -15,6 +19,10 @@ export interface TopicAnswer {
   /** What teachers announced in the same period. The answers to both questions list it. */
   exams: HomeworkItem[];
   announcements: HomeworkItem[];
+  /** Set when the answer covers a whole week, until the summary date. Its posts start with the newest day. */
+  week: Week | null;
+  /** The name of the holiday on the summary date. */
+  holiday: string | null;
 }
 
 export type Progress = "joined" | "skipped";
@@ -96,7 +104,9 @@ export const api = {
   invitation: (invite: string) => request<InvitationReply>("/family/invitation", "POST", { invite }),
   familyName: (invite: string, name: string) =>
     request<InvitationReply>("/family/name", "POST", { invite, name }),
-  ask: (childId: string, topic: Topic) => request<TopicAnswer>(`${child(childId)}/${topic}`),
+  /** A day without school always answers with the week. */
+  ask: (childId: string, topic: Topic, week: boolean) =>
+    request<TopicAnswer>(`${child(childId)}/${topic}${week ? "?period=week" : ""}`),
   classes: (childId: string) => request<ChildClass[]>(`${child(childId)}/classes`),
   setClass: (childId: string, classId: number, status: Progress) =>
     request<unknown>(`${child(childId)}/classes/${classId}`, "POST", { status }),

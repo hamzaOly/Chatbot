@@ -9,7 +9,7 @@ This folder holds the FastAPI backend and the phase one feasibility tools. Every
 | [app/classroom_probe.py](app/classroom_probe.py) | Reuses the reader to check one course per school account and report counts locally. |
 | [app/classroom_inventory.py](app/classroom_inventory.py) | Exports a local CSV of visible courses across up to four accounts for mapping review. |
 | [app/drive_probe.py](app/drive_probe.py) | Reads text from a Google Doc or text-based PDF in one approved Drive folder. |
-| [app/homework.py](app/homework.py) | Defines the school days, the summary period, and the reply format, and builds the first demo's answers. |
+| [app/homework.py](app/homework.py) | Defines the school days, the periods of a day's and a week's summary, and the reply format, and builds the first demo's answers. |
 | [app/posts.py](app/posts.py) | Answers homework and lesson questions from the stored posts, and knows which classes missed their latest read. |
 | [app/sync.py](app/sync.py) | Reads the published posts of the linked classes from Classroom and stores them. |
 | [app/sync_demo.py](app/sync_demo.py) | Runs the same read on invented classes from a JSON file, without contacting Google. |
@@ -76,7 +76,7 @@ Sign-in is on when `SIGNIN_CLIENT_ID` holds the Web client ID of the sign-in pro
 | `POST /auth/sign-out` | Signed in | Ends the current session. |
 | `GET /me` | Signed in | Role, name, and session expiry. |
 | `GET /children` | Signed in | ID and full name of each child confirmed in the user's family in the running term. |
-| `GET /children/{id}/homework` and `/lessons` | Signed in | Published posts of a confirmed child's section, by subject, with the time of the last update and the subjects that could not be checked. Both answers also list the `exams` and `announcements` of the same period. Each post has a list of `subjects`, because one announcement can be published for several. |
+| `GET /children/{id}/homework` and `/lessons` | Signed in | Published posts of a confirmed child's section, by subject, with the time of the last update and the subjects that could not be checked. Both answers also list the `exams` and `announcements` of the same period. Each post has a list of `subjects`, because one announcement can be published for several, and the `summary_date` of the school day it belongs to. A day without school answers for the week. Its first and last day are in `week`, and the name of a holiday is in `holiday`. On a school day, `?period=week` asks for the same answer. |
 | `GET /messages/status` | Signed in | Whether the account teaches, and its counts of new messages. A teacher's first request connects the account to the classes that name its email. |
 | `GET /children/{id}/teachers` | Signed in | The teachers of a confirmed child's subjects. |
 | `GET` and `POST /children/{id}/teachers/{class_id}/messages` | Signed in | Reads the family's conversation about a subject, or adds a message. |
@@ -345,7 +345,7 @@ This is the first version of the answers, kept for its demo. With families, the 
 
 `GET /children/{child_id}/homework` is available when a local caller builds the app with `create_app(homework=...)` and supplies a `HomeworkAnswers` instance with synthetic data. The bearer token identifies a synthetic parent. The server resolves the selected child's section from that parent's configured grants before reading assignments. The default server leaves this route disabled.
 
-The response contains a status (`found`, `empty`, or `unverified`), a message, and an assignment list. The lists for exams and announcements stay empty here. The response labels the summary with `summary_date`. Each item includes its title, source link, and original school-local publication date (`published_on`). The synthetic source receives a section and a publication interval, with an inclusive start and exclusive end. The [summary rules](../../docs/workflows/DAILY_AND_WEEKLY_SUMMARIES.md) decide the interval. This demo knows no holidays. Future posts remain hidden.
+The response contains a status (`found`, `empty`, or `unverified`), a message, and an assignment list. The lists for exams and announcements stay empty here. The response labels the summary with `summary_date`. Each item includes its title, source link, original school-local publication date (`published_on`), and the summary's date. The synthetic source receives a section and a publication interval, with an inclusive start and exclusive end. The [summary rules](../../docs/workflows/DAILY_AND_WEEKLY_SUMMARIES.md) decide the interval. This demo knows no holidays and no weeks. Future posts remain hidden.
 
 [tests/test_homework.py](tests/test_homework.py) checks the day rules with invented holidays, and exercises the endpoint with synthetic grants, assignments, and read failures.
 

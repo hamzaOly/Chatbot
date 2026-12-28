@@ -19,7 +19,7 @@ A school day is a day from Sunday to Thursday that is not in a holiday. The admi
 | End of Thursday | Finalize Thursday's daily summary at local midnight. Show it on Friday before 09:00. |
 | The day before a holiday | It follows the rules of Thursday, because no school day follows. |
 | First school day after a weekend or a holiday | The summary also includes the posts of the days off, each with its own date. |
-| Any school day | A button under the answer shows the whole week. |
+| Any school day | A button under the answer shows the [whole week](#the-weeks-summary). |
 
 Every post therefore belongs to the summary of exactly one school day.
 
@@ -27,12 +27,23 @@ Every post therefore belongs to the summary of exactly one school day.
 
 | Case | Outcome |
 |---|---|
-| Friday from 09:00, and Saturday | Show the week's posts. The new ones from Friday and Saturday come first. |
+| Friday from 09:00, and Saturday | Show the [week's summary](#the-weeks-summary) at once, without asking first. The new posts from Friday and Saturday come first. |
 | A holiday | The same, with the holiday's name in the first line. |
 | Sunday at 08:00 | The answer of the day before stays until 09:00, as on every other day. |
 | A holiday that nobody entered | Its days count as school days, so the answer usually says that nothing was published. No post is lost. |
 
-The week's summary is shown at once, without asking first. It covers the week of the last finished school day, from its Sunday until now.
+## The Week's Summary
+
+| Case | Outcome |
+|---|---|
+| Which week | The week of the last finished school day, from its Sunday until the end of the current day's summary. |
+| The first school day of a new week | The button shows the whole week before it, together with this day. |
+| Order | Lessons or homework are listed under their school day, the newest day first. A period of more than seven days adds the date to each heading, because a weekday comes twice. |
+| A post from an evening or a day off | It is listed under the school day whose summary has it, with its publication date. |
+| A post after the last school day | It is new. It comes first, under its own day. |
+| Exams and teachers' announcements | They follow under their own headings, the newest first, each with its publication date. |
+| A typed question about the week | It gets the same answer as the button. |
+| A question about another day or an earlier week | The chat explains that it shows the current day and the current week. |
 
 ## Weekly Archive
 
@@ -40,4 +51,4 @@ The archive is a page for the administrator only. It shows the stored posts of a
 
 Organize lessons and homework by subject and show original links when available. The exams and teachers' announcements of the same period follow under their own headings, and an announcement for several subjects appears once.
 
-**State:** the school days, the holidays, and the dashboard's section for them are implemented. The week's summary, its button, and the archive are planned. Until then, an answer on a day without school shows only what was published since the last school day.
+**State:** the school days, the holidays, the dashboard's section for them, and the week's summary are implemented. The archive is planned.

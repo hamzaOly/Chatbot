@@ -41,6 +41,8 @@ header { display: flex; flex-wrap: wrap; align-items: center; justify-content: s
 .message ul { padding-inline-start: 1.2rem; margin-block-start: .4rem; }
 .message .part { font-weight: 600; }
 .message .part, .message ul + p { margin-block-start: .75rem; }
+.message .holiday { margin-block-end: .5rem; }
+.message > .choices { margin-block-start: .75rem; }
 .message a { color: var(--green); font-weight: 600; text-underline-offset: .2em; }
 .message small { display: block; color: #49635b; }
 .message.user small { color: #dcebe0; }

@@ -7,7 +7,7 @@ The React app for parents, teachers, and the administrator. Arabic is the defaul
 | [src/App.tsx](src/App.tsx) | Checks the session and switches between sign-in and the pages that the account may open: the dashboard, the chat, and the messages from families. |
 | [src/SignIn.tsx](src/SignIn.tsx) | Shows the Google button with a one-time nonce from the server. |
 | [src/Chat.tsx](src/Chat.tsx) | The conversation: child selection, quick questions, typed questions, and answers. |
-| [src/understand.ts](src/understand.ts) | Keyword rules that find the topic and the child in a typed question. |
+| [src/understand.ts](src/understand.ts) | Keyword rules that find the topic, the child, and the week in a typed question. |
 | [src/Messages.tsx](src/Messages.tsx) | Messages with teachers: a child's teachers, the teacher's list of conversations, and one conversation. |
 | [src/ChildPicker.tsx](src/ChildPicker.tsx) | Chooses a child and shows how many new messages are about each one. |
 | [src/refresh.ts](src/refresh.ts) | Asks the server again while the page is visible, and lets the phone's Back button close one view. |
@@ -23,7 +23,7 @@ The React app for parents, teachers, and the administrator. Arabic is the defaul
 | [src/locales/](src/locales/) | Interface text and recognized words. `ar.json` is the only repository file that contains Arabic. |
 | [src/App.test.tsx](src/App.test.tsx), [src/Invitation.test.tsx](src/Invitation.test.tsx), [src/Enrollment.test.tsx](src/Enrollment.test.tsx), [src/Messages.test.tsx](src/Messages.test.tsx), [src/Admin.test.tsx](src/Admin.test.tsx), [src/Update.test.tsx](src/Update.test.tsx) | Tests with simulated server and Google replies. |
 
-The chat answers two questions: what a child studied, and what the homework is. It has no language model. Keyword rules read typed text inside the browser, and the text is never sent to the server. A child is found by full name or first name, and a name alone selects the child and asks for the topic. Answers are built from the posts, status, and dates that the server returns. They list posts by subject, name the subjects that could not be checked, and show the time of the last update. Exams and teachers' announcements follow under their own headings, whichever question was asked. An announcement for several subjects appears once and names up to three of them.
+The chat answers two questions: what a child studied, and what the homework is. It has no language model. Keyword rules read typed text inside the browser, and the text is never sent to the server. A child is found by full name or first name, and a name alone selects the child and asks for the topic. Answers are built from the posts, status, and dates that the server returns. They list posts by subject, name the subjects that could not be checked, and show the time of the last update. Exams and teachers' announcements follow under their own headings, whichever question was asked. An announcement for several subjects appears once and names up to three of them. On a day without school the answer shows the week under its days, the newest first. On a school day a button under the answer asks for the week, and so does a typed question that names it.
 
 A parent opens the messages with a button, or by typing that they want to write to the teacher. Unlike questions, messages go to the server and are kept. An open conversation asks for new messages every 15 seconds, and lists and counts are renewed every 30 seconds. Text that was not sent stays in memory until the session ends.
 

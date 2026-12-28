@@ -58,9 +58,9 @@ class StoredAnswerTests(PostCase):
             session.add(ClassPost(class_invite_id=class_id, kind=kind, post_id=post_id or title, topic=topic, title=title,
                                   link=f"https://classroom.google.com/{post_id or title}", published_at=published_at))
 
-    def ask(self, topic="homework", child=None, now=None):
+    def ask(self, topic="homework", child=None, now=None, period=""):
         self.now = now or self.now
-        reply = self.as_parent("GET", f"/children/{child or self.maya}/{topic}")
+        reply = self.as_parent("GET", f"/children/{child or self.maya}/{topic}{period}")
         self.assertEqual((reply.status_code, reply.headers["cache-control"]), (200, "no-store"), reply.text)
         return reply.json()
 
@@ -76,16 +76,16 @@ class StoredAnswerTests(PostCase):
         self.read(at(1, 8, 31))
         self.read(at(1, 8, 33), self.math)
         answer = self.ask()
-        self.assertEqual((answer["status"], answer["summary_date"], answer["unverified_subjects"]),
-                         ("found", "2027-03-01", []))
+        self.assertEqual([answer[key] for key in ("status", "summary_date", "unverified_subjects", "week", "holiday")],
+                         ["found", "2027-03-01", [], None, None])
         self.assertEqual(datetime.fromisoformat(answer["updated_at"]), at(1, 8, 31))
         self.assertEqual(answer["assignments"], [
             {"subjects": ["Math"], "title": "First", "source_link": "https://classroom.google.com/First",
-             "published_on": "2027-02-28"},
+             "published_on": "2027-02-28", "summary_date": "2027-03-01"},
             {"subjects": ["Math"], "title": "Second", "source_link": "https://classroom.google.com/Second",
-             "published_on": "2027-03-01"},
+             "published_on": "2027-03-01", "summary_date": "2027-03-01"},
             {"subjects": ["Science"], "title": "Plants", "source_link": "https://classroom.google.com/Plants",
-             "published_on": "2027-03-01"},
+             "published_on": "2027-03-01", "summary_date": "2027-03-01"},
         ])
         self.assertEqual(self.titles(topic="lessons"), ["Fractions"])
         self.assertEqual(self.titles(child=self.omar), ["Seventh grade"])
@@ -107,7 +107,7 @@ class StoredAnswerTests(PostCase):
                                      (status, titles))
                     self.assertEqual(answer["exams"], [
                         {"subjects": [subject], "title": title, "source_link": f"https://classroom.google.com/{title}",
-                         "published_on": "2027-03-01"}
+                         "published_on": "2027-03-01", "summary_date": "2027-03-01"}
                         for subject, title in (("Math", "Math exam"), ("Science", "Science exam"))])
                     self.assertEqual([item["title"] for item in answer["announcements"]], ["Sports course"])
 
@@ -165,7 +165,8 @@ class StoredAnswerTests(PostCase):
             self.store(self.math, title, published)
         for now, expected in (
             (at(1, 12), ["Start"]), (at(1, 13), ["Start", "Later today"]), (at(1, 23), ["Start", "Later today"]),
-            (at(2, 8, 59), ["Start", "Later today"]), (at(2, 9), ["End"]), (at(5, 8, 59), ["Thursday"]), (at(5, 9), []),
+            (at(2, 8, 59), ["Start", "Later today"]), (at(2, 9), ["End"]), (at(5, 8, 59), ["Thursday"]),
+            (at(5, 9), ["Thursday", "End", "Start", "Later today", "Too early"]),
         ):
             with self.subTest(now=now):
                 self.assertEqual(self.titles(now=now), expected)
@@ -176,9 +177,9 @@ class StoredAnswerTests(PostCase):
             self.store(self.math, title, published)
         thursday, sunday = date(2027, 3, 4), date(2027, 3, 7)
         for holiday, expected in (
-            (None, {4: ["Wednesday", "Thursday"], 6: ["Friday"], 7: ["Friday", "Sunday"], 8: ["Monday"]}),
-            (sunday, {4: ["Wednesday", "Thursday"], 7: ["Friday", "Sunday"], 8: ["Friday", "Sunday", "Monday"]}),
-            (thursday, {3: ["Wednesday"], 4: ["Thursday"], 8: ["Thursday", "Friday", "Sunday", "Monday"]}),
+            (None, {4: ["Wednesday", "Thursday"], 7: ["Friday", "Sunday"], 8: ["Monday"]}),
+            (sunday, {4: ["Wednesday", "Thursday"], 8: ["Friday", "Sunday", "Monday"]}),
+            (thursday, {3: ["Wednesday"], 8: ["Thursday", "Friday", "Sunday", "Monday"]}),
         ):
             if holiday:
                 self.lists.add_holiday("Fake day", holiday, holiday)
@@ -188,17 +189,98 @@ class StoredAnswerTests(PostCase):
                     self.assertEqual((answer["summary_date"], [item["title"] for item in answer["assignments"]]),
                                      (f"2027-03-0{day}", titles))
 
+    def store_a_week(self):
+        """Posts from the days around the week that ends on Thursday 4 March."""
+        before = at(1, 0) - timedelta(days=4)  # Thursday.
+        for class_id, title, published_at, topic in (
+            (self.math, "The week before", before.replace(hour=23), "homework"),
+            (self.science, "Saturday", (before + timedelta(days=2)).replace(hour=12), "homework"),
+            (self.math, "Sunday", (before + timedelta(days=3)).replace(hour=10), "homework"),
+            (self.math, "Tuesday", at(2, 10), "homework"), (self.math, "Tuesday evening", at(2, 19), "homework"),
+            (self.science, "Thursday", at(4, 9), "homework"), (self.math, "Thursday too", at(4, 10), "homework"),
+            (self.math, "Friday", at(5, 10), "homework"), (self.math, "Next Sunday", at(7, 10), "homework"),
+            (self.math, "Fractions", at(3, 10), "lessons"),
+            (self.math, "Early exam", at(1, 10), "exams"), (self.science, "Late exam", at(2, 20), "exams"),
+            (self.math, "Trip", at(3, 10), "announcements"), (self.math, "Sale", at(5, 9), "announcements"),
+        ):
+            self.store(class_id, title, published_at, topic)
+
+    def week(self, day, period="", part="assignments", **values):
+        """The posts of an answer at 11:00, as [day of the summary, title], and with the day of publication if it differs."""
+        answer = self.ask(now=at(day, 11), period=period, **values)
+        return answer, [[*dict.fromkeys(int(item[key][-2:]) for key in ("summary_date", "published_on")), item["title"]]
+                        for item in answer[part]]
+
+    def test_a_day_without_school_shows_the_week_with_the_newest_posts_first(self):
+        self.store_a_week()
+        until_thursday = [[4, "Thursday too"], [4, "Thursday"], [3, 2, "Tuesday evening"], [2, "Tuesday"],
+                          [28, "Sunday"], [28, 27, "Saturday"]]
+        # The posts of a day off are new, also on a holiday, whose name is shown only on its own days.
+        for added, day, last, posts, holiday in (
+            (None, 5, 4, [[5, "Friday"], *until_thursday], None), (None, 6, 4, [[5, "Friday"], *until_thursday], None),
+            ("Fake feast", 4, 3, until_thursday, "Fake feast"), (None, 5, 3, [[5, "Friday"], *until_thursday], None),
+            ("Fake trip", 5, 3, [[5, "Friday"], *until_thursday], "Fake trip"),
+        ):
+            if added:
+                self.lists.add_holiday(added, at(day, 0).date(), at(day, 0).date())
+            with self.subTest(added=added, day=day):
+                answer, found = self.week(day)
+                self.assertEqual(found, posts)
+                self.assertEqual([answer[key] for key in ("status", "summary_date", "week", "holiday")], [
+                    "found", f"2027-03-0{day}", {"first": "2027-02-28", "last": f"2027-03-0{last}"}, holiday])
+        self.assertEqual(self.week(6, topic="lessons")[1], [[3, "Fractions"]])
+        for part, titles in (("exams", ["Late exam", "Early exam"]), ("announcements", ["Sale", "Trip"])):
+            self.assertEqual([item[-1] for item in self.week(6, part=part)[1]], titles)
+        # The next school day has only its own summary again.
+        self.assertEqual(self.week(7)[1], [[7, 4, "Thursday too"], [7, 5, "Friday"], [7, "Next Sunday"], [7, 4, "Thursday"]])
+
+    def test_a_school_day_shows_the_week_only_when_it_is_asked_for(self):
+        self.store_a_week()
+        this_week = [[3, 2, "Tuesday evening"], [2, "Tuesday"], [28, "Sunday"], [28, 27, "Saturday"]]
+        last_week = [[4, "Thursday too"], [4, "Thursday"], *this_week]
+        for day, first, posts, own in (
+            (3, "02-28", this_week, [[3, 2, "Tuesday evening"]]),
+            # The first school day shows the week before it, and then a new week starts.
+            (7, "02-28", [[7, 5, "Friday"], [7, "Next Sunday"], *last_week], [[7, 5, "Friday"], [7, "Next Sunday"]]),
+            (8, "03-07", [[7, 5, "Friday"], [7, "Next Sunday"]], []),
+        ):
+            with self.subTest(day=day):
+                answer, found = self.week(day, "?period=week")
+                self.assertEqual((found, answer["week"], answer["summary_date"], answer["holiday"]), (
+                    posts, {"first": f"2027-{first}", "last": f"2027-03-0{day}"}, f"2027-03-0{day}", None))
+                answer, found = self.week(day)
+                self.assertEqual((found, answer["week"]), (own, None))
+
+    def test_a_week_says_which_subjects_were_not_read(self):
+        for day, period in ((3, "?period=week"), (5, "")):
+            for math, science, status in ((at(day, 8, 31), at(day, 8, 31), "empty"), (at(day, 8, 31), at(1, 9), "partial"),
+                                          (at(1, 9), at(1, 9), "unverified")):
+                with self.subTest(day=day, status=status):
+                    self.read(math, self.math)
+                    self.read(science, self.science)
+                    answer, _ = self.week(day, period)
+                    self.assertEqual((answer["status"], answer["week"]["first"]), (status, "2027-02-28"))
+        self.assertEqual(self.week(3, "?period=week", child=self.lina)[0]["status"], "no_classes")
+
+    def test_a_request_for_a_week_has_the_same_protection(self):
+        for user, child, period, status in ((1, self.maya, "week", 200), (1, self.maya, "month", 422),
+                                            (9, self.maya, "week", 404), ("none", self.maya, "week", 401)):
+            with self.subTest(user=user, period=period):
+                reply = self.as_parent("GET", f"/children/{child}/homework?period={period}", user=user)
+                self.assertEqual((reply.status_code, reply.headers["cache-control"]), (status, "no-store"))
+
     def test_only_holidays_of_the_current_term_count(self):
         def days():
             with self.sessions() as session:
-                return sorted(day.day for day in term_holidays(session))
+                return {day.day: name for day, name in term_holidays(session).items()}
 
-        self.assertEqual(days(), [])
-        self.lists.add_holiday("Fake feast", date(2027, 3, 9), date(2027, 3, 11))
+        self.assertEqual(days(), {})
         self.lists.add_holiday("Fake day", date(2027, 3, 11), date(2027, 3, 11))
-        self.assertEqual(days(), [9, 10, 11])
+        self.lists.add_holiday("Fake feast", date(2027, 3, 9), date(2027, 3, 11))
+        # The name of the one that started last is shown.
+        self.assertEqual(days(), {9: "Fake feast", 10: "Fake feast", 11: "Fake day"})
         self.lists.set_term("Next term", date(2027, 3, 1), date(2027, 6, 1))
-        self.assertEqual(days(), [])
+        self.assertEqual(days(), {})
 
     def test_an_unread_subject_is_never_reported_as_empty(self):
         recent, old = at(1, 8, 31), at(1, 8, 29)

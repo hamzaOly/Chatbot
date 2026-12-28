@@ -330,11 +330,12 @@ test("an open conversation shows new messages, and a hidden page stays quiet", a
 
 test("a typed wish to write offers the teachers of the named child", async () => {
   const [maya, omar] = CHILDREN;
+  const before = { topics: ["homework" as const], week: false };
   for (const word of [...ar.vocabulary.teachers, ...en.vocabulary.teachers]) {
-    expect(understand(word, CHILDREN, maya!, []), word).toEqual({ write: maya });
-    expect(understand(`${word} omar`, CHILDREN, maya!, ["homework"]), word).toEqual({ write: omar });
-    expect(understand(`${ar.vocabulary.homework[0]} ${word}`, CHILDREN, maya!, []), word).toEqual(
-      { children: [maya], topics: ["homework"] });
+    expect(understand(word, CHILDREN, maya!, before), word).toEqual({ write: maya });
+    expect(understand(`${word} omar`, CHILDREN, maya!, before), word).toEqual({ write: omar });
+    expect(understand(`${ar.vocabulary.homework[0]} ${word}`, CHILDREN, maya!, before), word).toEqual(
+      { children: [maya], topics: ["homework"], week: false });
   }
   render(<App />);
   fireEvent.change(await screen.findByRole("textbox", { name: ar.inputLabel }), { target: { value: "message Omar's teacher" } });

@@ -19,4 +19,4 @@ Compile the week on Thursday evening and accept Thursday posts until the cutoff.
 
 **State:** daily answers follow this table from the stored posts. The weekly summary, the archive, and holiday handling are not implemented. Nothing is read between Friday 08:30 and Sunday 14:30, so answers in between say that the posts could not be checked. See the [phase 4 plan](../implementation/PHASE_4_PLAN.md).
 
-Organize lessons and homework by subject and show original links when available. The exams and teachers' announcements of the same period follow under their own headings. Rules for posts published during holidays, how to maintain the school calendar, and edits made after a summary locks still need agreement.
+Organize lessons and homework by subject and show original links when available. The exams and teachers' announcements of the same period follow under their own headings, and an announcement for several subjects appears once. Rules for posts published during holidays, how to maintain the school calendar, and edits made after a summary locks still need agreement.

@@ -130,22 +130,31 @@ class SyncTests(PostCase):
 
     def test_attendance_lists_are_not_stored(self):
         absence, absentees = arabic("algyab"), arabic("alga\N{ARABIC LETTER YEH WITH HAMZA ABOVE}bwn")
+        names, reason = arabic("Asma'"), arabic("sbb")
         lists = [f"{absence} Maya Omar", f"\n* 5/10 {arabic('gyab')}: Maya", f"{absentees}: Maya",
-                 f"{absence} {EXAM} Maya", "Absent today: Maya"]
-        others = [f"{arabic('bsbb')} {absence} Maya", "Maya was absent", HOMEWORK]
+                 f"{absence} {EXAM} Maya", "Absent today: Maya", f"5/10 {names} pupils {absentees}: Maya",
+                 f"Please send the {reason} {arabic('gyab')} Maya", f"one two three four five {reason} {absence} Maya"]
+        others = [f"{arabic('bsbb')} {absence} Maya", "Maya was absent", HOMEWORK, f"{names} winners: Maya",
+                  f"one two three four five six {reason} {absence} Maya", f"{EXAM}: {reason} for {absence}"]
         self.publish("c-math", announcements=[
             post(str(number), text=text) for number, text in enumerate([*lists, *others])
         ], coursework=[post("title", title=absence)])
         output = io.StringIO()
         self.assertEqual(run_sync(self.syncer(), [1], output), 0)
         self.assertCountEqual([title for _, title, _ in self.stored().values()], [*others, absence])
-        self.assertIn(f"Attendance lists, not stored: {len(lists)}\n", output.getvalue())
+        self.assertIn(f"questions about absences, not stored: {len(lists)}\n", output.getvalue())
         self.assertNotIn("Maya", output.getvalue())
 
     def test_the_kind_and_the_words_of_a_post_decide_its_topic(self):
         for kind, text, topic in (
             ("coursework", "Anything", "homework"), ("coursework", EXAM, "homework"),
-            ("material", "Worksheet", "lessons"), ("material", f"{HOMEWORK} {EXAM}", "lessons"),
+            ("material", "Worksheet", "lessons"), ("material", EXAM, "lessons"),
+            ("material", f"{HOMEWORK} {EXAM}", "homework"), ("material", "Homework 3", "homework"),
+            ("material", arabic("wAjb"), "lessons"),
+            ("material", f"{arabic('Hl')} {arabic('al')}{HOMEWORK}", "lessons"),
+            ("material", f"{arabic('alHlwl')}: {HOMEWORK} 3", "lessons"), ("material", "Homework answers", "lessons"),
+            ("material", f"{HOMEWORK} {arabic('almrHlT')} 2", "homework"),  # "Stage" contains the word for solution.
+            ("announcement", f"{arabic('Hl')} {arabic('al')}{HOMEWORK}", "homework"),
             ("announcement", "Today we studied fractions", "announcements"), ("announcement", "", "announcements"),
             ("announcement", f"al{HOMEWORK}: 5", "homework"), ("announcement", f"{arabic('al')}{HOMEWORK}at", "homework"),
             ("announcement", "HOMEWORK: page 5", "homework"),

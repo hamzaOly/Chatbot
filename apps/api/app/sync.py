@@ -38,7 +38,8 @@ MAX_TITLE_LENGTH = 200
 # A post for chosen students is not section-wide. An unknown mode is treated the same way.
 WHOLE_CLASS = frozenset({None, "ASSIGNEE_MODE_UNSPECIFIED", "ALL_STUDENTS"})
 TOPICS = ("homework", "lessons", "exams", "announcements")
-# Words that sort announcements. The Arabic ones are code points because repository files are in English.
+WORD = re.compile(r"[^\W\d_]+")
+# Words that sort posts. The Arabic ones are code points because repository files are in English.
 HOMEWORK_WORDS = ("\u0648\u0627\u062c\u0628", "homework")
 # Exam, test, and the English word "quiz" in Arabic letters.
 EXAM_WORDS = (
@@ -46,10 +47,12 @@ EXAM_WORDS = (
 )
 # Whole words, because "for example" and "the latest" are not about exams.
 ENGLISH_EXAM_WORDS = re.compile("(?<![a-z])(exams?|quiz(zes)?|tests?)(?![a-z])")
-# The first word of an attendance list: "absence" or "absent", in Arabic with or without the article.
-ATTENDANCE = re.compile(
-    "[\\W\\d_]*(?:(?:\u0627\u0644)?(?:\u063a\u064a\u0627\u0628|\u063a\u0627\u064a\u0628)|absen(?:t|ce))"
-)
+# Solution, solutions, and answers.
+SOLUTION_WORDS = re.compile("(?:\u0627\u0644)?\u062d\u0644(?:\u0648\u0644)?|solutions?|answers?")
+# Absence and absent, in Arabic with or without the article.
+ABSENCE_WORDS = re.compile("(?:\u0627\u0644)?(?:\u063a\u064a\u0627\u0628|\u063a\u0627\u064a\u0628)|absen(?:t|ce)")
+# The Arabic words for "names" and "reason".
+NAMES, REASON = "\u0627\u0633\u0645\u0627\u0621", "\u0633\u0628\u0628"
 # Why published posts are not stored.
 LEFT_OUT = ("for_chosen_students", "attendance_lists")
 TATWEEL = "\N{ARABIC TATWEEL}"
@@ -81,18 +84,28 @@ def _plain(text: str, form: Literal["NFKC", "NFKD"]) -> str:
 
 
 def topic_of(kind: str, text: str) -> str:
-    """Coursework is homework and materials are lessons. The words of an announcement decide its topic."""
+    """Coursework is homework. The words of the other posts decide their topic."""
     if kind == "coursework":
         return "homework"
+    homework = any(word in _plain(text, "NFKC") for word in HOMEWORK_WORDS)
     if kind == "material":
-        return "lessons"
-    if any(word in _plain(text, "NFKC") for word in HOMEWORK_WORDS):
+        # Teachers publish some homework as a material, and also the solutions of homework.
+        solved = any(SOLUTION_WORDS.fullmatch(word) for word in WORD.findall(_plain(text, "NFKD")))
+        return "homework" if homework and not solved else "lessons"
+    if homework:
         return "homework"
     # Teachers often write the exam words with a hamza that does not belong there.
     plain = _plain(text, "NFKD")
     if any(word in plain for word in EXAM_WORDS) or ENGLISH_EXAM_WORDS.search(plain):
         return "exams"
     return "announcements"
+
+
+def is_about_absent_pupils(text: str) -> bool:
+    """Whether an announcement lists absent pupils or asks why they were absent. Its first words decide."""
+    words = WORD.findall(_plain(text, "NFKD"))[:7]
+    place = next((number for number, word in enumerate(words) if ABSENCE_WORDS.match(word)), None)
+    return place is not None and (place == 0 or words[0] == NAMES or words[place - 1] == REASON)
 
 
 def short_title(text: str) -> str | None:
@@ -123,7 +136,7 @@ def read_posts(api: ClassroomApi, course_id: str) -> tuple[list[Post], Counter[s
                 left_out["for_chosen_students"] += 1
                 continue
             text, link = text_of(item, body) or "", text_of(item, "alternateLink") or ""
-            if post_type.kind == "announcement" and ATTENDANCE.match(_plain(text, "NFKD")):
+            if post_type.kind == "announcement" and is_about_absent_pupils(text):
                 left_out["attendance_lists"] += 1  # It names children to every family of the class.
                 continue
             posts[post_type.kind, post_id] = Post(
@@ -267,7 +280,7 @@ def report_lines(status: str, counts: dict[str, Any]) -> list[str]:
         f"Stored posts: {posts['homework']} homework, {posts['lessons']} lessons,"
         f" {posts['exams']} announcements about exams, {posts['announcements']} other announcements",
         f"Posts for chosen students only, not stored: {posts['for_chosen_students']}",
-        f"Attendance lists, not stored: {posts['attendance_lists']}",
+        f"Attendance lists and questions about absences, not stored: {posts['attendance_lists']}",
         f"Duration: {counts['seconds']} s",
         request_line(counts["requests"]),
     ]

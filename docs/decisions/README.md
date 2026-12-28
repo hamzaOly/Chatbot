@@ -538,6 +538,12 @@ differs from it only by a hamza. A language model was rejected here: it costs mo
 content outside, and is harder to check. Every other post was a lesson until the first trial with
 real posts, which led to [separate headings for announcements](#announcements-are-not-lessons).
 
+The read of every class found 24 materials that name homework in their title. Nine were solutions,
+and 15 were the homework itself. On three section days such a material was the only homework, so the
+chat would have said that there was none. On 2026-12-28 the owner approved counting them as homework,
+unless a word in the title says that it is a solution. That word must stand alone, because the Arabic
+word for solution is also a part of other words, such as the one for "stage".
+
 Google returns when a post was created, not when it was published, and none of 16,169 posts had a
 scheduled time (U-01). A draft written on Sunday and published on Tuesday would therefore appear
 in Sunday's summary, where nobody looks for it anymore. A post that is older than the previous
@@ -567,6 +573,23 @@ example" and "the latest" do not count.
 With more headings, an answer is often taller than a phone's screen. The chat used to scroll to the
 end of a new answer, which hid its first line. It now shows an answer from its question on.
 
+## An announcement for several subjects is shown once
+
+The school publishes some announcements in every class. In the read of every class, 288 announcements
+had reached a section more than once on one day, up to 17 times. One section had 23 lines about exams
+for one day, and four of them were different. On 2026-12-28 the owner approved showing each
+announcement once.
+
+The copies are found when a question is answered: they have the same stored text and the same day.
+Every class keeps its own copy in the database, because a read replaces the posts of one class. A hash
+of the whole text was tried first. It needed another column, and it still showed four announcements
+twice, because their versions differ after the 200 characters that are stored. A family would see two
+equal lines, so the shown text is the better comparison. Assignments and materials with the same title
+stay separate, because each has its own page and files.
+
+The line names up to three subjects, and otherwise says "Several subjects". Seventeen names would hide
+the text. Leaving the subject out was rejected, because that already means a class for every subject.
+
 ## A class for every subject shows no subject
 
 A kindergarten section has one Classroom class for everything, and Google does not say which subject
@@ -585,12 +608,21 @@ started with it and had two to seven words. The program also accepts "absent", b
 article, and the English words, because other teachers may write them. Looking for the word anywhere
 in the text was rejected, because ordinary announcements say "because of the absence".
 
+The read of every class found ten more. Nine asked for the reason of a child's absence, and one list
+started with the word for "names". The program now reads the first seven words, and also leaves out an
+announcement when the word for absence follows the word for "reason", or when the first word is
+"names". Four notices that mention an absence among these words in another way are still stored.
+
 ## A temporary database for the trial with real posts
 
 The trial used a separate PostgreSQL server in a private folder, reachable only by the local user.
 `al_safwa_dev` keeps invented data only, and deleting one folder removed every real post. Storing the
 posts in `al_safwa_dev` was rejected, because real and invented records would have been mixed. The
 local user may not create databases on the main server, and this permission was not changed for a trial.
+
+The read of every class was tried in the same way. One invented child in each of the 32 sections made
+every answer reachable from one account, and the clock of the local server stood on a day of the term
+with many posts.
 
 ## When an answer counts as checked
 

@@ -106,7 +106,7 @@ test.each([[401, "signInFailed"], [403, "signInRefused"]] as const)(
 test("shows published homework with its date and source", async () => {
   signedIn();
   replies["GET /children/maya/homework"] = homework("found", [
-    { subject: "Math", title: "Equivalent fractions", source_link: "/sources/fractions", published_on: DAY },
+    { subjects: ["Math"], title: "Equivalent fractions", source_link: "/sources/fractions", published_on: DAY },
   ]);
   render(<App />);
   fireEvent.click(await askButton());
@@ -122,7 +122,7 @@ test("shows published homework with its date and source", async () => {
 test("announcements have their own headings in every answer, once for each question about a child", async () => {
   signedIn();
   const post = (title: string) => (
-    { subject: "Math", title, source_link: "https://classroom.google.com/c/x/p/1", published_on: DAY });
+    { subjects: ["Math"], title, source_link: "https://classroom.google.com/c/x/p/1", published_on: DAY });
   const announced = { exams: [post("Exam tomorrow")], announcements: [post("Sports course"), post("Bring colors")] };
   replies["GET /children/maya/lessons"] = homework("empty", [], announced);
   replies["GET /children/maya/homework"] = homework("found", [post("Exercises")], announced);
@@ -157,12 +157,16 @@ test("names the subject of each post, the subjects that were not checked, and th
   const updated = "2026-12-27T11:31:00Z";
   const date = formatDate("ar", DAY);
   replies["GET /children/maya/homework"] = homework("found", [
-    { subject: "Math", title: "Exercises", source_link: "https://classroom.google.com/c/x/a/1", published_on: DAY },
-    { subject: "Science", title: null, source_link: null, published_on: DAY },
+    { subjects: ["Math"], title: "Exercises", source_link: "https://classroom.google.com/c/x/a/1", published_on: DAY },
+    { subjects: ["Science"], title: null, source_link: null, published_on: DAY },
   ], { unverified_subjects: ["Science", "English"], updated_at: updated });
   replies["GET /children/omar/homework"] = homework("partial", [], {
     unverified_subjects: ["Art"], updated_at: updated,
-    announcements: [{ subject: null, title: "First letter", source_link: null, published_on: DAY }],
+    announcements: [
+      { subjects: [], title: "First letter", source_link: null, published_on: DAY },
+      { subjects: ["Math", "Art", "Music"], title: "Bring colors", source_link: null, published_on: DAY },
+      { subjects: ["Math", "Art", "Music", "Sports"], title: "Sports day", source_link: null, published_on: DAY },
+    ],
   });
   replies["GET /children/omar/lessons"] = homework("unverified", [], { unverified_subjects: ["Art", "Math"] });
   replies["GET /children/maya/lessons"] = homework("no_classes");
@@ -179,9 +183,11 @@ test("names the subject of each post, the subjects that were not checked, and th
   fireEvent.click(screen.getByRole("radio", { name: "Omar" }));
   fireEvent.click(await askButton());
   await screen.findByText(translate("ar", "partialHomework", { name: "Omar", date }));
-  // A class for every subject does not name one.
-  expect(screen.getAllByRole("listitem").at(-1)!.textContent)
-    .toBe(`First letter${translate("ar", "publishedOn", { date })}`);
+  // A class for every subject does not name one, and an announcement can have many.
+  const { listSeparator: comma, severalSubjects } = ar;
+  expect(screen.getAllByRole("listitem").slice(-3).map((item) => item.textContent)).toEqual([
+    "First letter", `Math${comma}Art${comma}Music: Bring colors`, `${severalSubjects}: Sports day`,
+  ].map((line) => line + translate("ar", "publishedOn", { date })));
   screen.getByText(translate("ar", "notChecked", { subjects: "Art" }));
   fireEvent.click(screen.getByRole("button", { name: ar.askLessons }));
   await screen.findByText(translate("ar", "unverifiedLessons", { name: "Omar" }));
@@ -263,7 +269,7 @@ test("links reject script addresses and plain HTTP sites", () => {
 test("the lessons button asks for lessons, not homework", async () => {
   signedIn();
   replies["GET /children/maya/lessons"] = homework("found", [
-    { subject: "Math", title: "Mathematics: Fractions", source_link: "/sources/lesson-fractions", published_on: DAY },
+    { subjects: ["Math"], title: "Mathematics: Fractions", source_link: "/sources/lesson-fractions", published_on: DAY },
   ]);
   render(<App />);
   fireEvent.click(await screen.findByRole("button", { name: ar.askLessons }));

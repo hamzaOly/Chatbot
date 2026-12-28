@@ -32,8 +32,8 @@ class HomeworkItem:
     title: str | None
     source_link: str | None
     published_on: date
-    # Empty when the class covers every subject.
-    subject: str | None = None
+    # An announcement can be published for several subjects. Empty when the class covers every subject.
+    subjects: list[str] = field(default_factory=list)
 
 
 @dataclass(frozen=True)

@@ -2,7 +2,7 @@
 
 [Delivery plan](DELIVERY_PLAN.md) · [Phase 3 plan](PHASE_3_PLAN.md) · [Google integrations](../architecture/GOOGLE_INTEGRATIONS.md) · [Summary rules](../workflows/DAILY_AND_WEEKLY_SUMMARIES.md)
 
-**Status:** The owner approved starting this phase on 2026-12-27. Milestone 4.1 is implemented. On 2026-12-28 the owner tried it with the real classes of three sections, which is the first part of milestone 4.2. The trial changed how announcements are shown, and its posts were deleted afterwards. The other milestones are planned, and each needs its own approval.
+**Status:** The owner approved starting this phase on 2026-12-27. Milestone 4.1 is implemented. Milestone 4.2 was completed on 2026-12-28 with the real posts of three sections, and then of every class with a complete link. Both trials changed the rules, and their posts were deleted afterwards. The other milestones are planned, and each needs its own approval.
 
 ## Goal
 
@@ -13,13 +13,14 @@ The program reads the lessons, homework, and announcements of every linked class
 | Topic | Rule |
 |---|---|
 | Section and subject | The class links file decides them. A stored link names one Classroom course, so a class that is renamed in Classroom keeps its place. Posts of courses that are not in the file are never requested. |
-| Homework | Every assignment and question. Also an announcement that contains the Arabic word for homework or the English word "homework". |
-| Lessons | Every material. |
+| Homework | Every assignment and question. Also an announcement that contains the Arabic word for homework or the English word "homework", and a material whose title contains one of them. A material whose title also has a word for solution or answer is a lesson. |
+| Lessons | Every other material. |
 | Exams | Every other announcement that contains an Arabic word for exam or test, the word "quiz" in Arabic letters, or the English words exam, quiz, or test. |
 | Teachers' announcements | Every other announcement. |
 | Headings | An answer shows the lessons or the homework first, then the exams and the teachers' announcements of the same period. Both questions show them, so a family that asks about homework does not miss an exam. |
+| Repeated announcements | An announcement that a section gets through several classes on one day is shown once. The line names up to three subjects, and otherwise says "Several subjects". Announcements are the same when their stored text is the same. The link opens the post in the first of these classes. |
 | Classes for every subject | Each kindergarten section has one class for everything. Its subject in the class links file is "All subjects", in Arabic or English, and its posts are shown without a subject. |
-| Attendance lists | Not stored, because they name children to every family of the section. These are the announcements whose first word is "absence" or "absent" in Arabic or English. |
+| Attendance lists and absences | Not stored, because they name children to every family of the section. These are the announcements that have "absence" or "absent", in Arabic or English, among their first seven words. It must be the first word, or follow the Arabic word for "reason", or the announcement must start with the Arabic word for "names". |
 | What is stored | The kind, title, link, and publication time. An announcement has no title, so its first 200 characters are stored. Descriptions, attachments, comments, and submitted work are never requested. |
 | Posts for chosen students | Not stored, because every family of the section would see them. |
 | Publication time | The time Google says the post was created. If the post is older than the previous read, and that read did not find it, it was still a draft. Its last update time is then used. Later edits do not change the stored time. |
@@ -39,6 +40,8 @@ Migration `0005` adds the following.
 
 Migration `0007` adds the topics for exams and announcements, and moves the stored announcements out of the lessons. The next read finds the ones about exams, because only a read sees the full text. It is applied to `al_safwa_dev`, which kept its existing records.
 
+A repeated announcement is stored once for each class, and the answer brings the copies together. This needed no migration.
+
 Posts are stored as readable text, because they are published to a whole class. Class links stay encrypted.
 
 ## Milestones
@@ -46,7 +49,7 @@ Posts are stored as readable text, because they are published to a whole class. 
 | Milestone | Result | Needs |
 |---|---|---|
 | 4.1 Stored posts and answers | Read, sort, and store posts. Answer lessons and homework by subject from the database. Show the last read in the dashboard. | Implemented |
-| 4.2 First read of real classes | Store real posts and compare them with Classroom. | Tried with three sections. Reading every class needs its own approval, before the owner deletes this term's classes |
+| 4.2 First read of real classes | Store real posts and compare them with Classroom. | Done with the 273 classes that have a complete link |
 | 4.3 Scheduled reads | Run the read at the three approved times and report a failure. | Hosting |
 | 4.4 Weekly summary, holidays, and archive | Answer weekend questions with the week's summary, and keep the administrator's archive. | The owner's rule for holidays and for posts on Friday and Saturday |
 
@@ -54,26 +57,38 @@ Posts are stored as readable text, because they are published to a whole class. 
 
 **First part of 4.2:** on 2026-12-28 the program read the 23 real classes of a kindergarten section, a fifth grade section, and a seventh grade section. The posts went to a temporary database on the owner's computer, so `al_safwa_dev` never held a real post. Every class was read in 47 seconds (V-48). The owner then asked about three invented children in the chat. The five posts shown as lessons for the latest school day were three exam reminders and one advertisement that two sections had received. The owner approved the headings for exams and announcements, the missing subject in kindergarten, and leaving out attendance lists. The same classes were read again with these rules, and the owner approved the result (V-49, V-50). The temporary database and the owner's review sheet were deleted on the same day.
 
+**Second part of 4.2:** on the same day the program read the 273 classes that have a complete link, in 32 sections. The posts went to another temporary database with one invented child for each section. The read stored 15,322 posts in seven minutes, and no request failed (V-53). Counting them showed three problems:
+
+- 288 announcements had reached a section more than once on one day, most of them through many classes. The copies added 1,531 lines.
+- Nine announcements asked for the reason of a child's absence, and one listed absent pupils under another opening.
+- 15 homework posts were published as materials, so they counted as lessons.
+
+The owner approved correcting all three. The classes were read again with the new rules, and the longest school day of a section went from 31 lines to 17. The owner approved the result, and the temporary database was deleted (V-54, V-55).
+
 ## Known Limits
 
 - An announcement that mentions homework appears only as homework, even if it also describes the lesson or names an exam.
 - A lesson that a teacher writes as an announcement appears under the teachers' announcements. No rule can tell the two apart reliably.
 - A notice that starts with the word for absence, such as a rule about missing an exam, is left out like an attendance list. The read reports how many announcements it left out.
-- Other announcements can name children too, for example to thank a pupil for taking part. They are stored and shown.
-- An announcement that was published in several subjects of a section appears once for each of them.
-- Nothing is read between Friday 08:30 and Sunday 14:30. Questions on Saturday, and on Sunday before the first read, are therefore answered with "could not be checked". Milestone 4.4 replaces this with the weekly summary. Posts published on a Friday or Saturday also appear in no answer of a school day. In the trial these were 5 of the 23 posts from the last two weeks.
+- Other announcements can name children too, for example to thank a pupil for taking part. They are stored and shown. 25 announcements of the full read also contain a number that looks like a phone number.
+- Versions of one announcement can differ after the 200 characters that are stored. Only one of them is then shown. The full read had four such announcements, and their versions differed in a few words or one paragraph.
+- Two assignments or materials with the same title are both shown, because each has its own link. In the full read, teachers published such posts for one subject on one day 157 times.
+- Homework that is published as a material is recognized only by the words of its title.
+- Nothing is read between Friday 08:30 and Sunday 14:30. Questions on Saturday, and on Sunday before the first read, are therefore answered with "could not be checked". Milestone 4.4 replaces this with the weekly summary. Posts published on a Friday or Saturday also appear in no answer of a school day. In the full read these were 1,127 of 15,322 posts.
 - Until 4.3, someone has to run the command. Answers turn into "could not be checked" 30 minutes after a missed read time.
 - After an update of the site, an open page offers the new version, but changes only when the reader presses the button. That clears the answers on the screen (V-51).
 
-## Before Reading Every Class
+## Before Keeping Real Posts
 
-- The class links file of the real classes is prepared (V-47). The owner still has to review it, and adds each teacher's name and email in the same review. The seven kindergarten classes in it need the subject "All subjects". The import accepts only sections that have students in the current list, so an invented list with all of the school's sections is needed first.
-- The published privacy policy says that Classroom content is stored on the school's server. Development runs on the owner's computer. The owner accepted the short trial with three sections there, because its posts were deleted afterwards. A read of every class needs the same decision again.
+- 24 of the 297 rows in the class links file are incomplete or repeated, so their classes were not read (V-47, V-53). The owner completes them, and adds each teacher's name and email in the same review. The seven kindergarten classes need the subject "All subjects", which only the trial's copy had.
+- The import accepts only sections that have students in the current list, so the real student list comes first.
+- The published privacy policy says that Classroom content is stored on the school's server. Development runs on the owner's computer. The owner accepted both trials there, because their posts were deleted afterwards. Keeping real posts needs the hosting.
 
 ## Tests
 
-- Only linked classes are read. Drafts, posts for chosen students, attendance lists, and links outside Classroom are not stored.
+- Only linked classes are read. Drafts, posts for chosen students, attendance lists, questions about absences, and links outside Classroom are not stored.
 - The kind and the words of a post decide its heading. Announcements never change what an answer says about lessons or homework.
+- An announcement in several classes appears once a day with all its subjects. Homework with the same title stays separate.
 - A repeated read does not duplicate a post or move it to another day. A deleted post disappears.
 - A failed class keeps its posts and is never answered as "no homework". The other classes are updated.
 - A class link that changes during a read, or an older read that finishes late, does not store wrong posts.

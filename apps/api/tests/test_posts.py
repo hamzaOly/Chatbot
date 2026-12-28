@@ -54,10 +54,10 @@ class StoredAnswerTests(PostCase):
             session.execute(update(ClassInvite).where(ClassInvite.id.in_(class_ids or self.ids.values()))
                             .values(read_at=time))
 
-    def store(self, class_id, title, published_at, topic="homework"):
+    def store(self, class_id, title, published_at, topic="homework", kind="coursework", post_id=None):
         with self.sessions.begin() as session:
-            session.add(ClassPost(class_invite_id=class_id, kind="coursework", post_id=title, topic=topic, title=title,
-                                  link=f"https://classroom.google.com/{title}", published_at=published_at))
+            session.add(ClassPost(class_invite_id=class_id, kind=kind, post_id=post_id or title, topic=topic, title=title,
+                                  link=f"https://classroom.google.com/{post_id or title}", published_at=published_at))
 
     def ask(self, topic="homework", child=None, now=None):
         self.now = now or self.now
@@ -81,11 +81,11 @@ class StoredAnswerTests(PostCase):
                          ("found", "2027-03-01", []))
         self.assertEqual(datetime.fromisoformat(answer["updated_at"]), at(1, 8, 31))
         self.assertEqual(answer["assignments"], [
-            {"subject": "Math", "title": "First", "source_link": "https://classroom.google.com/First",
+            {"subjects": ["Math"], "title": "First", "source_link": "https://classroom.google.com/First",
              "published_on": "2027-02-28"},
-            {"subject": "Math", "title": "Second", "source_link": "https://classroom.google.com/Second",
+            {"subjects": ["Math"], "title": "Second", "source_link": "https://classroom.google.com/Second",
              "published_on": "2027-03-01"},
-            {"subject": "Science", "title": "Plants", "source_link": "https://classroom.google.com/Plants",
+            {"subjects": ["Science"], "title": "Plants", "source_link": "https://classroom.google.com/Plants",
              "published_on": "2027-03-01"},
         ])
         self.assertEqual(self.titles(topic="lessons"), ["Fractions"])
@@ -107,10 +107,43 @@ class StoredAnswerTests(PostCase):
                     self.assertEqual((answer["status"], [item["title"] for item in answer["assignments"]]),
                                      (status, titles))
                     self.assertEqual(answer["exams"], [
-                        {"subject": subject, "title": title, "source_link": f"https://classroom.google.com/{title}",
+                        {"subjects": [subject], "title": title, "source_link": f"https://classroom.google.com/{title}",
                          "published_on": "2027-03-01"}
                         for subject, title in (("Math", "Math exam"), ("Science", "Science exam"))])
                     self.assertEqual([item["title"] for item in answer["announcements"]], ["Sports course"])
+
+    def test_an_announcement_in_several_classes_is_listed_once_with_its_subjects(self):
+        evening_before = at(1, 19) - timedelta(days=1)
+        for number, (class_id, title, published_at, topic, kind) in enumerate((
+            (self.math, "Trip", at(1, 9), "announcements", "announcement"),
+            (self.science, "Trip", at(1, 9, 30), "announcements", "announcement"),
+            (self.math, "Trip", at(1, 10), "announcements", "announcement"),  # Published twice by mistake.
+            (self.science, "Trip", evening_before, "announcements", "announcement"),
+            (self.math, "Trip on Monday", at(1, 11), "announcements", "announcement"),
+            (self.math, None, at(1, 12), "announcements", "announcement"),  # Without words, two posts can differ.
+            (self.science, None, at(1, 12), "announcements", "announcement"),
+            (self.math, "Exam", at(1, 9), "exams", "announcement"),
+            (self.science, "Exam", at(1, 9), "exams", "announcement"),
+            (self.math, "Page 5", at(1, 9), "homework", "announcement"),
+            (self.science, "Page 5", at(1, 9), "homework", "announcement"),
+            (self.math, "Exercises", at(1, 9), "homework", "coursework"),
+            (self.science, "Exercises", at(1, 9), "homework", "coursework"),
+        )):
+            self.store(class_id, title, published_at, topic, kind, str(number))
+        math, science, both, today = ["Math"], ["Science"], ["Math", "Science"], "2027-03-01"
+        answer = self.ask(now=at(1, 13))
+        self.assertEqual({part: [
+            (item["title"], item["subjects"], item["published_on"], item["source_link"].rsplit("/", 1)[1])
+            for item in answer[part]
+        ] for part in ("assignments", "exams", "announcements")}, {
+            "assignments": [("Page 5", both, today, "9"), ("Exercises", math, today, "11"),
+                            ("Exercises", science, today, "12")],
+            "exams": [("Exam", both, today, "7")],
+            "announcements": [
+                ("Trip", both, today, "0"), ("Trip on Monday", math, today, "4"), (None, math, today, "5"),
+                ("Trip", science, "2027-02-28", "3"), (None, science, today, "6"),
+            ],
+        })
 
     def test_a_class_for_every_subject_does_not_name_one(self):
         for name in (f"{arabic('jmye')} {arabic('almwad')}", "All Subjects", "Everything"):
@@ -121,8 +154,8 @@ class StoredAnswerTests(PostCase):
                 self.store(class_id, "First letter", at(1, 9), "lessons")
                 self.read(at(1, 8, 31), class_id)
                 answer = self.ask("lessons")
-                self.assertEqual([(item["subject"], item["title"]) for item in answer["assignments"]],
-                                 [("Everything" if name == "Everything" else None, "First letter")])
+                self.assertEqual([(item["subjects"], item["title"]) for item in answer["assignments"]],
+                                 [(["Everything"] if name == "Everything" else [], "First letter")])
                 self.read(None, class_id)
                 self.assertEqual(self.ask("lessons")["unverified_subjects"], [name])
 

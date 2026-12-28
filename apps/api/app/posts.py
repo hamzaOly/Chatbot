@@ -1,7 +1,7 @@
 """Answer homework and lesson questions from the stored Classroom posts."""
 
 from dataclasses import dataclass
-from datetime import datetime, time, timedelta
+from datetime import date, datetime, time, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
@@ -69,11 +69,20 @@ class StoredPosts:
                 )
                 .order_by(ClassInvite.position, ClassInvite.id, ClassPost.published_at, ClassPost.kind, ClassPost.post_id)
             ).all()
-        subjects = {item.id: None if item.subject_key in ALL_SUBJECTS else item.subject for item in classes}
+        subjects = {item.id: [] if item.subject_key in ALL_SUBJECTS else [item.subject] for item in classes}
         listed: dict[str, list[HomeworkItem]] = {topic: [] for topic in (self.topic, *ANNOUNCED)}
+        announced: dict[tuple[str, date], HomeworkItem] = {}
         for post in posts:
-            listed[post.topic].append(HomeworkItem(
-                post.title, post.link, post.published_at.astimezone(AMMAN).date(), subjects[post.class_invite_id]))
+            about = subjects[post.class_invite_id]
+            item = HomeworkItem(post.title, post.link, post.published_at.astimezone(AMMAN).date(), list(about))
+            if post.kind == "announcement" and post.title:
+                # The school publishes some announcements in every class. Each is listed once, with all its subjects.
+                # Versions of a long one can differ after the part that a title shows, so the titles are compared.
+                known = announced.setdefault((post.title, item.published_on), item)
+                if known is not item:
+                    known.subjects.extend(name for name in about if name not in known.subjects)
+                    continue
+            listed[post.topic].append(item)
         items = listed[self.topic]
         checked = [item.read_at for item in classes if item.read_at is not None and item.read_at >= needed]
         unchecked = [item.subject for item in classes if item.read_at is None or item.read_at < needed]

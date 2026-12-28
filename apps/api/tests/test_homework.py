@@ -18,7 +18,7 @@ HEADERS = {"Authorization": "Bearer fake-parent-a"}
 ASSIGNMENT = HomeworkAssignment(
     "section-a", "Practice fractions", "https://example.invalid/homework/fractions", MONDAY
 )
-LISTED = {"title": ASSIGNMENT.title, "source_link": ASSIGNMENT.source_link, "published_on": "2026-12-21", "subject": None}
+LISTED = {"title": ASSIGNMENT.title, "source_link": ASSIGNMENT.source_link, "published_on": "2026-12-21", "subjects": []}
 OTHER_SECTION = HomeworkAssignment(
     "section-b", "Practice decimals", "https://example.invalid/homework/decimals", MONDAY
 )

@@ -34,6 +34,8 @@ const TOPIC_TEXT = {
 } as const satisfies Record<Topic, Record<string, TextKey>>;
 /** Announcements are neither lessons nor homework, so they have their own headings in every answer. */
 const ANNOUNCED = [["exams", "headingExams"], ["announcements", "headingAnnouncements"]] as const;
+/** A school-wide announcement is published in every class, and a list of all subjects would hide its text. */
+const MAX_NAMED_SUBJECTS = 3;
 
 /** Accept only web addresses and paths on this site. */
 export function safeLink(link: string): string | undefined {
@@ -107,6 +109,11 @@ export function Chat({ children, enrollFirst, unread, ...page }: Props) {
     }
   }
 
+  function subjectsOf({ subjects }: HomeworkItem) {
+    if (subjects.length > MAX_NAMED_SUBJECTS) return t("severalSubjects");
+    return subjects.map((name, index) => <Fragment key={name}>{index > 0 && t("listSeparator")}<bdi>{name}</bdi></Fragment>);
+  }
+
   function posts(items: HomeworkItem[], label?: string) {
     return (
       <ul aria-label={label}>
@@ -115,7 +122,7 @@ export function Chat({ children, enrollFirst, unread, ...page }: Props) {
           const title = item.title ?? t("untitledPost");
           return (
             <li key={index}>
-              {item.subject && <><strong><bdi>{item.subject}</bdi>:</strong>{" "}</>}
+              {item.subjects.length > 0 && <><strong>{subjectsOf(item)}:</strong>{" "}</>}
               {link
                 ? <a href={link} target="_blank" rel="noopener noreferrer" dir="auto">{title}</a>
                 : <span dir="auto">{title}</span>}

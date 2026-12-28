@@ -7,7 +7,7 @@ LETTERS = {
     "a": "ALEF", "A": "ALEF WITH HAMZA ABOVE", "I": "ALEF WITH HAMZA BELOW", "~": "ALEF WITH MADDA ABOVE",
     "b": "BEH", "d": "DAL", "h": "HEH", "H": "HAH", "l": "LAM", "m": "MEEM", "r": "REH", "s": "SEEN",
     "t": "TEH", "T": "TEH MARBUTA", "f": "FEH", "S": "SAD", "y": "YEH", "Y": "ALEF MAKSURA", "e": "AIN",
-    "n": "NOON", "k": "KAF", "x": "TAH", "w": "WAW", "j": "JEEM", "K": "KHAH", "z": "ZAIN", "g": "GHAIN",
+    "'": "HAMZA", "n": "NOON", "k": "KAF", "x": "TAH", "w": "WAW", "j": "JEEM", "K": "KHAH", "z": "ZAIN", "g": "GHAIN",
 }
 
 

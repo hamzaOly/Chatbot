@@ -1,8 +1,8 @@
 export interface User { user_id: number; role: string; name: string | null }
 export interface Child { child_id: string; name: string }
 export interface HomeworkItem {
-  /** Empty when the class covers every subject. */
-  subject: string | null; title: string | null; source_link: string | null; published_on: string;
+  /** An announcement can be published for several subjects. Empty when the class covers every subject. */
+  subjects: string[]; title: string | null; source_link: string | null; published_on: string;
 }
 export type Topic = "homework" | "lessons";
 export interface TopicAnswer {

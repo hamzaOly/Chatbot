@@ -76,7 +76,7 @@ Sign-in is on when `SIGNIN_CLIENT_ID` holds the Web client ID of the sign-in pro
 | `POST /auth/sign-out` | Signed in | Ends the current session. |
 | `GET /me` | Signed in | Role, name, and session expiry. |
 | `GET /children` | Signed in | ID and full name of each child confirmed in the user's family in the running term. |
-| `GET /children/{id}/homework` and `/lessons` | Signed in | Published posts of a confirmed child's section, by subject, with the time of the last update and the subjects that could not be checked. Both answers also list the `exams` and `announcements` of the same period. |
+| `GET /children/{id}/homework` and `/lessons` | Signed in | Published posts of a confirmed child's section, by subject, with the time of the last update and the subjects that could not be checked. Both answers also list the `exams` and `announcements` of the same period. Each post has a list of `subjects`, because one announcement can be published for several. |
 | `GET /messages/status` | Signed in | Whether the account teaches, and its counts of new messages. A teacher's first request connects the account to the classes that name its email. |
 | `GET /children/{id}/teachers` | Signed in | The teachers of a confirmed child's subjects. |
 | `GET` and `POST /children/{id}/teachers/{class_id}/messages` | Signed in | Reads the family's conversation about a subject, or adds a message. |
@@ -189,7 +189,7 @@ ADMIN_SETUP_KEY="$(cat ~/.config/al-safwa/admin-setup.key)" DATABASE_URL="postgr
   "$venv_dir/bin/python" -m app.sync
 ```
 
-The command prints counts only, including the posts that it does not store: posts for chosen students and attendance lists. The exit code is 0 when every linked class was read, 1 when some were not, and 2 when nothing could start. A class that cannot be read keeps its stored posts. Until the read runs on a schedule, answers say that they could not be checked 30 minutes after a missed read time: 14:30 and 18:05 Sunday through Thursday, and 08:30 Monday through Friday.
+The command prints counts only, including the posts that it does not store: posts for chosen students, attendance lists, and questions about absences. The exit code is 0 when every linked class was read, 1 when some were not, and 2 when nothing could start. A class that cannot be read keeps its stored posts. Until the read runs on a schedule, answers say that they could not be checked 30 minutes after a missed read time: 14:30 and 18:05 Sunday through Thursday, and 08:30 Monday through Friday.
 
 ### Try it without Google
 

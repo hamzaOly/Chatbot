@@ -56,7 +56,8 @@ class AdminRouteTests(AdminCase):
             ("POST", "/families/carry-over"), ("POST", "/families/1/link"), ("POST", "/families/1/unlock"),
             ("POST", "/families/1/seats"), ("POST", "/families/1/children"),
             ("POST", "/families/1/children/1/remove"), ("POST", "/families/1/members/1/remove"),
-            ("POST", "/fathers/find"), ("GET", "/classes"), ("GET", "/last-read"), ("POST", "/classes/check"),
+            ("POST", "/fathers/find"), ("GET", "/classes"), ("GET", "/last-read"), ("GET", "/archive"),
+            ("GET", "/archive/1/2027-02-28"), ("POST", "/classes/check"),
             ("POST", "/classes/import"), ("POST", "/accounts/find"), ("POST", "/accounts/1/delete"),
             ("POST", "/conversations/find"), ("POST", "/conversations/1/open"),
         ]

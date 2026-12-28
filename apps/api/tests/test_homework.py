@@ -5,8 +5,8 @@ from unittest.mock import Mock, patch
 from fastapi.testclient import TestClient
 
 from app.homework import (
-    AMMAN, HomeworkAnswers, HomeworkAssignment, HomeworkReadError, Week, is_school_day, summary_day, summary_window,
-    week_summary,
+    AMMAN, MAX_WEEKS, HomeworkAnswers, HomeworkAssignment, HomeworkReadError, Week, is_school_day, school_weeks,
+    summary_day, summary_end, summary_start, summary_window, week_summary,
 )
 from app.main import create_app
 
@@ -123,6 +123,38 @@ class WeekSummaryTests(unittest.TestCase):
                     with self.subTest(until=until, off=off, published_at=published_at):
                         self.assertEqual(summary_day(published_at, date(2027, 3, until), holidays(*off)),
                                          date(2027, 3, day))
+
+
+class SchoolWeekTests(unittest.TestCase):
+    def test_the_weeks_go_back_to_the_one_with_the_first_day(self):
+        for first_day, day, days_off, weeks in (
+            (1, 15, (), ((14, 15), (7, 11), (0, 4))), (1, 13, (), ((7, 11), (0, 4))), (7, 14, (), ((14, 14), (7, 11))),
+            (4, 9, (), ((7, 9), (0, 4))), (5, 9, (), ((7, 9),)), (9, 9, (), ((7, 9),)), (10, 9, (), ()),
+            # A holiday shortens a week, and a week without school is left out.
+            (1, 15, (4, 11, 14), ((14, 15), (7, 10), (0, 3))), (1, 14, (11, 14), ((7, 10), (0, 4))),
+            (1, 15, (7, 8, 9, 10, 11), ((14, 15), (0, 4))), (1, 10, (7, 8, 9, 10, 11), ((0, 4),)),
+        ):
+            with self.subTest(first_day=first_day, day=day, days_off=days_off):
+                self.assertEqual(
+                    school_weeks(date(2027, 3, first_day), date(2027, 3, day), holidays(*days_off)),
+                    [Week(*(date(2027, 2, 28) + timedelta(days=number) for number in week)) for week in weeks])
+
+    def test_every_moment_belongs_to_one_week(self):
+        for days_off in HOLIDAYS:
+            off = holidays(*days_off)
+            for number in range(1, 32):
+                weeks = school_weeks(date(2027, 2, 28), date(2027, 3, number), off)
+                with self.subTest(days_off=days_off, day=number):
+                    for later, earlier in zip(weeks, weeks[1:], strict=False):
+                        self.assertEqual(summary_start(later.first, off), summary_end(earlier.last, off))
+                    # The latest week is the one that families see, except on the first school day of a week.
+                    shown, start = week_summary(date(2027, 3, number), off)
+                    self.assertIn(shown.first, [week.first for week in weeks[:2]])
+                    self.assertEqual((weeks[0].last, start), (shown.last, summary_start(shown.first, off)))
+
+    def test_a_wrong_year_does_not_make_an_endless_list(self):
+        weeks = school_weeks(date(1, 1, 1), date(2027, 3, 1), set())
+        self.assertEqual((len(weeks), weeks[0]), (MAX_WEEKS, Week(date(2027, 2, 28), date(2027, 3, 1))))
 
 
 class HomeworkAnswerTests(unittest.TestCase):

@@ -13,7 +13,7 @@
 | Manage staff invitations | Send staff invitations and set staff section grants. |
 | Map Classroom courses | The class links file is the mapping: each link names one Classroom class with its section and subject. Correct unclear names in Excel before the upload. The dashboard shows when posts were last read, which classes are not up to date, and how many active classes are missing from the file. |
 | Approve documents | Files placed in the approved Drive folder are approved sources. The reader has read-only access. Store question statistics within the application. |
-| Review summaries | Open the weekly archive from the dashboard. |
+| Review summaries | Open the archive page beside the dashboard, and choose a section and a week of the current term. It shows the posts as families see them, and names a subject whose posts were not read after that week. |
 | Review question statistics | See recurring questions, their counts, and unusual questions with no source. Display generalized wording without personal information. |
 
 Proposed import behavior includes checking columns and duplicates before applying a file, reporting the outcome, and rejecting ambiguous rows. At the start of a term, a child already in a family moves to the new section when the full name matches exactly one student. The administrator reviews the rest. Record removal, student transfers during a term, and how to merge multiple source files require agreement before implementation.

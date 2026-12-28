@@ -19,7 +19,7 @@ header { display: flex; flex-wrap: wrap; align-items: center; justify-content: s
 .brand { font-size: 1.2rem; }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 .actions .user { max-width: 10rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pages { display: flex; gap: .5rem; padding: .5rem 1rem; border-block-end: 1px solid var(--line); }
+.pages { display: flex; flex-wrap: wrap; gap: .5rem; padding: .5rem 1rem; border-block-end: 1px solid var(--line); }
 .pages button { flex: 1; }
 .pages button[aria-current] { background: #dfeadb; border-color: var(--green); font-weight: 600; cursor: default; }
 .count { display: inline-block; min-width: 1.6rem; padding: 0 .4rem; border-radius: 1rem; background: #a63a00; color: white; font-size: .85rem; font-weight: 600; text-align: center; }
@@ -38,13 +38,13 @@ header { display: flex; flex-wrap: wrap; align-items: center; justify-content: s
 .message { max-width: 85%; padding: .7rem 1rem; border-radius: 1rem; overflow-wrap: anywhere; }
 .message.assistant { align-self: flex-start; background: var(--card); border: 1px solid var(--line); border-end-start-radius: .25rem; }
 .message.user { align-self: flex-end; background: var(--green); color: white; border-end-end-radius: .25rem; }
-.message ul { padding-inline-start: 1.2rem; margin-block-start: .4rem; }
-.message .part { font-weight: 600; }
-.message .part, .message ul + p { margin-block-start: .75rem; }
+:is(.message, .archived) ul { padding-inline-start: 1.2rem; margin-block-start: .4rem; }
+:is(.message, .archived) .part { font-weight: 600; }
+:is(.message, .archived) .part, .message ul + p { margin-block-start: .75rem; }
 .message .holiday { margin-block-end: .5rem; }
 .message > .choices { margin-block-start: .75rem; }
-.message a { color: var(--green); font-weight: 600; text-underline-offset: .2em; }
-.message small { display: block; color: #49635b; }
+:is(.message, .archived) a { color: var(--green); font-weight: 600; text-underline-offset: .2em; }
+:is(.message, .archived) small { display: block; color: #49635b; }
 .message.user small { color: #dcebe0; }
 .message .written { white-space: pre-wrap; }
 
@@ -91,11 +91,11 @@ legend { padding: 0; margin-block-end: .25rem; font-size: .9rem; color: #49635b;
 .admin h4 { font-size: .95rem; margin-block-start: .5rem; }
 .admin small { flex-basis: 100%; color: #49635b; }
 .admin summary { cursor: pointer; min-height: 2.75rem; display: flex; align-items: center; color: var(--green); font-weight: 600; }
-.admin input { min-width: 0; min-height: 2.75rem; padding: .3rem .7rem; font: inherit; color: inherit; background: white; border: 1px solid #87998b; border-radius: .6rem; }
+.admin :is(input, select) { min-width: 0; min-height: 2.75rem; padding: .3rem .7rem; font: inherit; color: inherit; background: white; border: 1px solid #87998b; border-radius: .6rem; }
 .admin button:disabled { opacity: .6; cursor: default; }
 .fields { display: flex; flex-wrap: wrap; gap: .75rem; align-items: end; margin-block: .25rem; }
 .fields label { flex: 1 1 11rem; min-width: 0; display: grid; gap: .2rem; }
-.fields input { width: 100%; }
+.fields :is(input, select) { width: 100%; }
 .sections { display: flex; flex-wrap: wrap; gap: .25rem 1.5rem; padding: 0; list-style: none; }
 .result { background: var(--paper); border-radius: .75rem; padding: .75rem; display: grid; gap: .5rem; min-width: 0; }
 .warning { color: #8a1c1c; font-weight: 600; }
@@ -116,6 +116,8 @@ legend { padding: 0; margin-block-end: .25rem; font-size: .9rem; color: #49635b;
 .review { width: 100%; max-height: 60dvh; overflow-y: auto; }
 .review .message { justify-self: start; }
 .review .message.user { justify-self: end; }
+.archived h3 { color: var(--green); font-size: 1.15rem; }
+.archived div + div { padding-block-start: .75rem; border-block-start: 1px solid var(--line); }
 .enrollment { display: grid; gap: .6rem; justify-items: start; }
 .enrollment code { font-size: 1.3rem; font-weight: 600; letter-spacing: .08em; user-select: all; }
 .choices { display: flex; flex-wrap: wrap; gap: .5rem; }

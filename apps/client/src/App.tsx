@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, ApiError, NO_MESSAGES, type Child, type MessageStatus, type User } from "./api";
 import { Admin } from "./Admin";
+import { Archive } from "./Archive";
 import { Chat } from "./Chat";
 import { Count } from "./ChildPicker";
 import { Invitation } from "./Invitation";
@@ -17,8 +18,10 @@ type View =
   | { name: "signed-out"; notice: TextKey | null }
   | { name: "signed-in"; user: User; children: Child[] };
 
-type Page = "admin" | "chat" | "teacher";
-const PAGE_TEXT = { admin: "openAdmin", chat: "openChat", teacher: "openMessages" } as const satisfies Record<Page, TextKey>;
+type Page = "admin" | "archive" | "chat" | "teacher";
+const PAGE_TEXT = {
+  admin: "openAdmin", archive: "openArchive", chat: "openChat", teacher: "openMessages",
+} as const satisfies Record<Page, TextKey>;
 
 const STATUS_SECONDS = 30;
 
@@ -27,7 +30,7 @@ function pagesFor(view: View, { teaches }: MessageStatus): Page[] {
   if (view.name !== "signed-in") return [];
   const admin = view.user.role === "admin";
   return [
-    ...(admin ? ["admin" as const] : []),
+    ...(admin ? ["admin" as const, "archive" as const] : []),
     // A teacher without children has nothing to ask the chat about.
     ...(admin || view.children.length || !teaches ? ["chat" as const] : []),
     ...(teaches ? ["teacher" as const] : []),
@@ -46,7 +49,7 @@ export function App() {
   const pages = invite === null ? pagesFor(view, status) : [];
   const page = chosen && pages.includes(chosen) ? chosen : pages[0];
   const unread: Record<Page, number> = {
-    admin: 0, teacher: status.unread_as_teacher,
+    admin: 0, archive: 0, teacher: status.unread_as_teacher,
     chat: Object.values(status.unread_by_child).reduce((sum, count) => sum + count, 0),
   };
   const signedIn = view.name === "signed-in";
@@ -162,6 +165,7 @@ export function App() {
         <Invitation key={invite} invite={invite} t={t} onFinished={finishInvitation} onSessionEnded={endSession} />
       )}
       {page === "admin" && <Admin language={language} t={t} onSessionEnded={endSession} />}
+      {page === "archive" && <Archive language={language} t={t} onSessionEnded={endSession} />}
       {view.name === "signed-in" && page === "chat" && (
         <Chat
           children={view.children} enrollFirst={enrollFirst} unread={status.unread_by_child} language={language} t={t}

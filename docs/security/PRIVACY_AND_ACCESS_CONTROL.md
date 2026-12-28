@@ -47,7 +47,7 @@ Check identity and grants on the server before retrieving section content or dis
 - Messages between families and teachers are personal, unlike published posts. Follow the [rules for messages](#messages).
 - Process raw questions and child-name matching internally. An external model receives only a generalized question and cleared excerpts free of personal data. A document may still contain sensitive material after its source is approved. Withhold uncertain content.
 - Store API credentials and school-account authorizations on the backend. Use read-only access for Classroom and Drive, encrypted transport, and restricted storage and backups.
-- Keep only the current chat context for the user. The archive contains school summaries. Question statistics contain generalized wording and counts, without raw questions, student names, or phone numbers.
+- Keep only the current chat context for the user. The archive shows the stored posts of a section and keeps no copy of them. Question statistics contain generalized wording and counts, without raw questions, student names, or phone numbers.
 - Agree on retention and deletion for session context, verification records, archives, statistics, and backups before processing real data with the chosen hosting setup. The [privacy policy draft](PRIVACY_POLICY_DRAFT.md) holds the periods the owner approved and lists what is still missing.
 
 The [test plan](../testing/TEST_PLAN.md) describes verification.

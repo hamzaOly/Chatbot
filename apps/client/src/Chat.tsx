@@ -1,9 +1,10 @@
 import { Fragment, useEffect, useRef, useState } from "react";
-import { api, ApiError, type Child, type HomeworkItem, type Topic, type TopicAnswer, type Week } from "./api";
+import { api, ApiError, type Child, type Topic, type TopicAnswer } from "./api";
 import { Enrollment } from "./Enrollment";
 import { ChildPicker, Count, shortName } from "./ChildPicker";
 import { formatDate, formatDay, formatTime, type TextKey } from "./i18n";
 import { FamilyMessages, type MessagePageProps } from "./Messages";
+import { ANNOUNCED, Posts, PostsByDay } from "./Posts";
 import { understand, type Asked, type SmallTalk } from "./understand";
 
 type Result = TopicAnswer | "connectionError" | "childUnavailable";
@@ -44,20 +45,6 @@ const WEEK_TEXT = {
   },
 } as const satisfies Record<Topic, Record<string, TextKey>>;
 const SEVEN_DAYS = 7 * 24 * 60 * 60 * 1000;
-/** Announcements are neither lessons nor homework, so they have their own headings in every answer. */
-const ANNOUNCED = [["exams", "headingExams"], ["announcements", "headingAnnouncements"]] as const;
-/** A school-wide announcement is published in every class, and a list of all subjects would hide its text. */
-const MAX_NAMED_SUBJECTS = 3;
-
-/** Accept only web addresses and paths on this site. */
-export function safeLink(link: string): string | undefined {
-  try {
-    const url = new URL(link, window.location.origin);
-    return url.protocol === "https:" || url.origin === window.location.origin ? url.href : undefined;
-  } catch {
-    return undefined;
-  }
-}
 
 export function Chat({ children, enrollFirst, unread, ...page }: Props) {
   const { language, t, onSessionEnded } = page;
@@ -126,50 +113,6 @@ export function Chat({ children, enrollFirst, unread, ...page }: Props) {
     }
   }
 
-  function subjectsOf({ subjects }: HomeworkItem) {
-    if (subjects.length > MAX_NAMED_SUBJECTS) return t("severalSubjects");
-    return subjects.map((name, index) => <Fragment key={name}>{index > 0 && t("listSeparator")}<bdi>{name}</bdi></Fragment>);
-  }
-
-  /** Every post shows its publication date, unless that is the day of its heading. */
-  function posts(items: HomeworkItem[], label?: string, day?: string) {
-    return (
-      <ul aria-label={label}>
-        {items.map((item, index) => {
-          const link = item.source_link ? safeLink(item.source_link) : undefined;
-          const title = item.title ?? t("untitledPost");
-          return (
-            <li key={index}>
-              {item.subjects.length > 0 && <><strong>{subjectsOf(item)}:</strong>{" "}</>}
-              {link
-                ? <a href={link} target="_blank" rel="noopener noreferrer" dir="auto">{title}</a>
-                : <span dir="auto">{title}</span>}
-              {item.published_on !== day && (
-                <small>{t("publishedOn", { date: formatDate(language, item.published_on) })}</small>
-              )}
-            </li>
-          );
-        })}
-      </ul>
-    );
-  }
-
-  /** The posts of a week under their school days. After the last one they are new, and keep their own day. */
-  function postsByDay({ assignments, summary_date: current }: TopicAnswer, week: Week) {
-    // A longer period has the same weekday twice, so the headings also need the date.
-    const last = Date.parse(current) - Date.parse(week.first) < SEVEN_DAYS ? "weekday" : "month";
-    return [...new Set(assignments.map((item) => item.summary_date))].map((day) => {
-      const name = formatDay(language, day, last);
-      const heading = day > week.last ? t("newOnDay", { day: name }) : `${name}:`;
-      return (
-        <Fragment key={day}>
-          <p className="part">{heading}</p>
-          {posts(assignments.filter((item) => item.summary_date === day), heading, day)}
-        </Fragment>
-      );
-    });
-  }
-
   function period(first: string, last: string) {
     if (first === last) return formatDay(language, last);
     const sameMonth = first.slice(0, 7) === last.slice(0, 7);
@@ -211,6 +154,8 @@ export function Chat({ children, enrollFirst, unread, ...page }: Props) {
       // Without posts, the answer is also about the days off after the week.
       ? t(WEEK_TEXT[topic][status], { name, period: period(week.first, status === "found" ? week.last : current) })
       : t(TOPIC_TEXT[topic][status], { name, date: formatDate(language, current) });
+    // A longer period has the same weekday twice, so the headings also need the date.
+    const dated = week !== null && Date.parse(current) - Date.parse(week.first) >= SEVEN_DAYS;
     // When no subject could be checked, the first line already says so.
     const unchecked = status === "unverified" ? [] : result.unverified_subjects;
     // One question about both topics gets two answers with the same announcements. The last one shows them.
@@ -220,11 +165,13 @@ export function Chat({ children, enrollFirst, unread, ...page }: Props) {
       <>
         {holiday && <p className="holiday">{t("noSchoolOn", { day: formatDay(language, current), holiday })}</p>}
         <p>{opening}</p>
-        {week ? postsByDay(result, week) : result.assignments.length > 0 && posts(result.assignments)}
+        {week
+          ? <PostsByDay items={result.assignments} week={week} dated={dated} language={language} t={t} />
+          : result.assignments.length > 0 && <Posts items={result.assignments} language={language} t={t} />}
         {!repeated && ANNOUNCED.map(([part, heading]) => result[part].length > 0 && (
           <Fragment key={part}>
             <p className="part">{t(heading)}</p>
-            {posts(result[part], t(heading))}
+            <Posts items={result[part]} label={t(heading)} language={language} t={t} />
           </Fragment>
         ))}
         {unchecked.length > 0 && <p>{t("notChecked", { subjects: unchecked.join(t("listSeparator")) })}</p>}

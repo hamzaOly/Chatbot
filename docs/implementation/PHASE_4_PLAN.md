@@ -2,7 +2,7 @@
 
 [Delivery plan](DELIVERY_PLAN.md) · [Phase 3 plan](PHASE_3_PLAN.md) · [Google integrations](../architecture/GOOGLE_INTEGRATIONS.md) · [Summary rules](../workflows/DAILY_AND_WEEKLY_SUMMARIES.md)
 
-**Status:** The owner approved starting this phase on 2026-12-27. Milestone 4.1 is implemented. Milestone 4.2 was completed on 2026-12-28 with the real posts of three sections, and then of every class with a complete link. Both trials changed the rules, and their posts were deleted afterwards. The first two parts of milestone 4.4, the holidays and the week's summary, are implemented. Its third part, the administrator's archive, is approved and comes next. The fourth part and milestone 4.3 are planned, and each needs its own approval.
+**Status:** The owner approved starting this phase on 2026-12-27. Milestone 4.1 is implemented. Milestone 4.2 was completed on 2026-12-28 with the real posts of three sections, and then of every class with a complete link. Both trials changed the rules, and their posts were deleted afterwards. The first three parts of milestone 4.4, the holidays, the week's summary, and the administrator's archive, are implemented. Its fourth part, a trial with real posts, and milestone 4.3 are planned, and each needs its own approval.
 
 ## Goal
 
@@ -27,7 +27,7 @@ The program reads the lessons, homework, and announcements of every linked class
 | A class that cannot be read | It keeps its stored posts. Answers name its subject as not checked. |
 | Checked subjects | A subject is checked only if it was read after the latest scheduled read, with 30 minutes of grace. |
 | Days and holidays | The [summary rules](../workflows/DAILY_AND_WEEKLY_SUMMARIES.md) decide which posts belong to a day and to a week. The administrator enters the holidays in the dashboard. |
-| End of the term | The retention command deletes the posts of a term that has ended or was replaced. |
+| End of the term | The retention command deletes the posts of a term that has ended or was replaced. The archive is worked out from the posts, so it ends with them. |
 
 ## Data
 
@@ -54,7 +54,7 @@ Posts are stored as readable text, because they are published to a whole class. 
 | 4.1 Stored posts and answers | Read, sort, and store posts. Answer lessons and homework by subject from the database. Show the last read in the dashboard. | Implemented |
 | 4.2 First read of real classes | Store real posts and compare them with Classroom. | Done with the 273 classes that have a complete link |
 | 4.3 Scheduled reads | Run the read at the three approved times and report a failure. | Hosting |
-| 4.4 Weekly summary, holidays, and archive | Answer questions on days without school with the week's summary, and give the administrator an archive. | Parts 1 and 2 are implemented. Parts 3 and 4 follow |
+| 4.4 Weekly summary, holidays, and archive | Answer questions on days without school with the week's summary, and give the administrator an archive. | Parts 1 to 3 are implemented. Part 4 follows |
 
 **Result of 4.1:** on 2026-12-27 the read was implemented in `app/sync.py` and the answers in `app/posts.py`. Migration `0005` is applied to `al_safwa_dev`, which kept its existing records. The synthetic lessons were removed from the local app. A trial command reads invented classes from a JSON file through the same code, without contacting Google. 205 API tests and 50 client tests pass (V-40, V-41). Nothing was installed. The owner then stored the invented posts with the trial command and asked about them in the chat, and it worked (V-42).
 
@@ -79,6 +79,8 @@ The owner approved correcting all three. The classes were read again with the ne
 
 **Result of part 2:** on the same day the week's rules were added to `app/homework.py` and `app/posts.py`. The requests for lessons and homework answer for a day or a week, and the chat lists a week's posts under their days. 253 API tests and 76 client tests pass (V-58). Nothing was installed, and no migration was needed. The owner tried it on the local server with invented posts, and it worked (V-59).
 
+**Result of part 3:** on the same day `app/archive.py` and the page `Archive.tsx` were added. The archive lists posts with the same code as the chat, so a week looks the same in both. 264 API tests and 82 client tests pass (V-60). Nothing was installed, and no migration was needed. The owner tried it on a temporary copy of the invented data with five weeks of posts, and it worked (V-61). The copy was deleted afterwards.
+
 ## Known Limits
 
 - An announcement that mentions homework appears only as homework, even if it also describes the lesson or names an exam.
@@ -89,6 +91,7 @@ The owner approved correcting all three. The classes were read again with the ne
 - Two assignments or materials with the same title are both shown, because each has its own link. In the full read, teachers published such posts for one subject on one day 157 times.
 - Homework that is published as a material is recognized only by the words of its title.
 - Families see only the current day and the current week. A question about another day or an earlier week gets an explanation.
+- The archive shows what is stored now. A post that was deleted in Classroom, or a class that is no longer in the class links file, is also missing from the earlier weeks.
 - The last step of the guided enrollment still offers today's lessons. The acceptance criteria also name the week's summary, which is now available.
 - School on a Friday or Saturday cannot be entered. Posts from such a day appear in the next school day's answer.
 - Until 4.3, someone has to run the command. Answers turn into "could not be checked" 30 minutes after a missed read time.
@@ -111,6 +114,7 @@ The owner approved correcting all three. The classes were read again with the ne
 - The section, the summary period, and the family's access decide what an answer shows.
 - Every moment belongs to the summary of one school day, for different holidays around and inside a week. Only the holidays of the current term count.
 - The week's summary has everything that the day's answer has. Each of its posts is listed under one day.
+- Every post is in one week of the archive, and its latest week matches the chat. Only the administrator can open it.
 
 ## Out of Scope
 

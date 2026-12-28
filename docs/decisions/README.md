@@ -777,3 +777,25 @@ week alone would repeat the answer that is already on the screen.
 
 The chat does not answer about one chosen day, because the week shows each of its days. Earlier weeks
 are for the administrator only.
+
+## The administrator's archive
+
+On 2026-12-28 the owner approved a page where the administrator chooses a section and a week. Nothing is
+stored for it. Each week is worked out from the posts and the holidays when it is opened. Saving weekly
+summaries was rejected, because the saved text would outlive its posts, and a holiday that is entered
+late would leave it wrong.
+
+The server and the page list posts for the archive with the same code as for the chat, so the
+administrator sees what families saw. Only the period differs. The chat follows the current day, and on
+the first school day of a week it still shows the week before. The archive has fixed weeks, and every
+post is in one of them.
+
+The weeks start with the term's first day and not with the oldest stored post. A Classroom class can be
+older than the term, and a read stores all of its posts.
+
+The archive is a page of its own beside the dashboard. The dashboard already has seven sections, and one
+week of a section can fill several screens of a phone. The first section and the latest week are open at
+once, so the page never starts empty.
+
+Opening the archive is not recorded, unlike opening a conversation. The posts were published to whole
+classes.

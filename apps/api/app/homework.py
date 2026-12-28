@@ -10,6 +10,8 @@ from zoneinfo import ZoneInfo
 AMMAN = ZoneInfo("Asia/Amman")
 SCHOOL_DAYS = {6, 0, 1, 2, 3}  # Sunday through Thursday
 ONE_DAY = timedelta(days=1)
+# More than a school year. A wrong year in the term's dates must not make an endless list.
+MAX_WEEKS = 60
 Topic = Literal["homework", "lessons"]
 
 
@@ -88,16 +90,24 @@ def summary_end(day: date, holidays: Container[date]) -> datetime:
     return datetime.combine(day + ONE_DAY, time.min, AMMAN)
 
 
-def summary_window(now: datetime, holidays: Container[date]) -> tuple[date, datetime, datetime]:
-    """Return the summary label and its half-open publication interval in Amman.
+def summary_start(day: date, holidays: Container[date]) -> datetime:
+    """The summary of a day, or of a week that starts on it, begins where the last school day's closed.
 
-    The interval starts where the last school day's summary closed, so the first school day after
-    a weekend or a holiday includes what was published on the days off.
+    The first school day after a weekend or a holiday therefore includes the posts of the days off.
     """
+    return summary_end(school_day_before(day, holidays), holidays)
+
+
+def summary_window(now: datetime, holidays: Container[date]) -> tuple[date, datetime, datetime]:
+    """Return the summary label and its half-open publication interval in Amman."""
     day = now.date()
     if now.time() < time(9):
         day -= ONE_DAY
-    return day, summary_end(school_day_before(day, holidays), holidays), summary_end(day, holidays)
+    return day, summary_start(day, holidays), summary_end(day, holidays)
+
+
+def sunday_of(day: date) -> date:
+    return day - timedelta(days=(day.weekday() + 1) % 7)
 
 
 def week_summary(day: date, holidays: Container[date]) -> tuple[Week, datetime]:
@@ -108,9 +118,24 @@ def week_summary(day: date, holidays: Container[date]) -> tuple[Week, datetime]:
     interval ends with the day's own summary, so the week has everything that the day's answer has.
     """
     finished = school_day_before(day, holidays)
-    sunday = finished - timedelta(days=(finished.weekday() + 1) % 7)
-    last = day if is_school_day(day, holidays) else finished
-    return Week(sunday, last), summary_end(school_day_before(sunday, holidays), holidays)
+    week = Week(sunday_of(finished), day if is_school_day(day, holidays) else finished)
+    return week, summary_start(week.first, holidays)
+
+
+def school_weeks(first_day: date, day: date, holidays: Container[date]) -> list[Week]:
+    """The weeks that have school between the first day and this one, the newest first.
+
+    Each ends with its last school day. A week without school is left out, because the posts of its
+    days are in the summary of the next school day.
+    """
+    weeks: list[Week] = []
+    while len(weeks) < MAX_WEEKS:
+        last = day if is_school_day(day, holidays) else school_day_before(day, holidays)
+        if last < first_day:
+            break
+        weeks.append(Week(sunday_of(last), last))
+        day = weeks[-1].first - ONE_DAY
+    return weeks
 
 
 def summary_day(published_at: datetime, until: date, holidays: Container[date]) -> date:

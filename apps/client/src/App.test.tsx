@@ -1,10 +1,10 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 import { App } from "./App";
-import { safeLink } from "./Chat";
 import { formatDate, formatDay, formatTime, translate, type TextKey } from "./i18n";
 import ar from "./locales/ar.json";
 import en from "./locales/en.json";
+import { safeLink } from "./Posts";
 import { firstName, understand, type Asked } from "./understand";
 
 type Reply = { status?: number; body?: unknown } | Error;

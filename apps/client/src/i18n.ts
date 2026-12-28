@@ -54,6 +54,12 @@ export function formatDate(language: Language, day: string, withYear = false) {
   }).format(new Date(`${day}T00:00:00Z`));
 }
 
+/** Format the first and last day of a period in short: "27 – 31 December". */
+export function formatDays(language: Language, first: string, last: string) {
+  return new Intl.DateTimeFormat(locales[language], { day: "numeric", month: "long", timeZone: "UTC" })
+    .formatRange(new Date(`${first}T00:00:00Z`), new Date(`${last}T00:00:00Z`));
+}
+
 const dayParts = ["weekday", "day", "month"] as const;
 
 /** Format a calendar date inside a sentence, without a comma: "Thursday", "Thursday 24", or "Thursday 24 December". */

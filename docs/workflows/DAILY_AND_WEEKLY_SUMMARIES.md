@@ -49,6 +49,14 @@ Every post therefore belongs to the summary of exactly one school day.
 
 The archive is a page for the administrator only. It shows the stored posts of a chosen section and week. It is worked out from the stored posts, so it is deleted with them when the term ends. A post that a teacher edits shows its new text on its original day.
 
-Organize lessons and homework by subject and show original links when available. The exams and teachers' announcements of the same period follow under their own headings, and an announcement for several subjects appears once.
+| Case | Outcome |
+|---|---|
+| Sections | Every section that has classes in the current term. |
+| Weeks | From the week with the term's first school day until now, the newest first. A week without school is not listed, because its posts are in the summary of the next school day. |
+| Contents | The lessons and the homework under their school days, the newest day first, each post with its subject and its original link when available. The exams and the teachers' announcements of the same period follow under their own headings, and an announcement for several subjects appears once. |
+| The latest week, on a day off | It also shows the new posts since its last school day, as the chat does. The next school day takes them into its own week. |
+| The first school day of a new week | The new week has only this day. The week before it keeps its own entry, unlike in the chat. |
+| A subject that was not read after the week | The page names it, because some of its posts may be missing. |
+| A term that has not started or has ended | The archive is empty. |
 
-**State:** the school days, the holidays, the dashboard's section for them, and the week's summary are implemented. The archive is planned.
+**State:** all the rules on this page are implemented. Part 4 of [milestone 4.4](../implementation/PHASE_4_PLAN.md#milestones) checks them with real posts.

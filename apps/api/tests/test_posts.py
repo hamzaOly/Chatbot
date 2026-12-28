@@ -32,7 +32,7 @@ class DueReadTests(unittest.TestCase):
                 self.assertEqual(last_due_read(now), due)
 
 
-class StoredAnswerTests(PostCase):
+class StoredPostCase(PostCase):
     """The section of Maya (5 B) has mathematics and science. Lina's section has no classes."""
 
     def setUp(self):
@@ -58,6 +58,25 @@ class StoredAnswerTests(PostCase):
             session.add(ClassPost(class_invite_id=class_id, kind=kind, post_id=post_id or title, topic=topic, title=title,
                                   link=f"https://classroom.google.com/{post_id or title}", published_at=published_at))
 
+    def store_a_week(self):
+        """Posts from the days around the week that ends on Thursday 4 March."""
+        before = at(1, 0) - timedelta(days=4)  # Thursday.
+        for class_id, title, published_at, topic in (
+            (self.math, "The week before", before.replace(hour=23), "homework"),
+            (self.science, "Saturday", (before + timedelta(days=2)).replace(hour=12), "homework"),
+            (self.math, "Sunday", (before + timedelta(days=3)).replace(hour=10), "homework"),
+            (self.math, "Tuesday", at(2, 10), "homework"), (self.math, "Tuesday evening", at(2, 19), "homework"),
+            (self.science, "Thursday", at(4, 9), "homework"), (self.math, "Thursday too", at(4, 10), "homework"),
+            (self.math, "Friday", at(5, 10), "homework"), (self.math, "Next Sunday", at(7, 10), "homework"),
+            (self.math, "Fractions", at(3, 10), "lessons"),
+            (self.math, "Early exam", at(1, 10), "exams"), (self.science, "Late exam", at(2, 20), "exams"),
+            (self.math, "Trip", at(3, 10), "announcements"), (self.math, "Sale", at(5, 9), "announcements"),
+            (self.science, "Fair", at(7, 10), "announcements"),
+        ):
+            self.store(class_id, title, published_at, topic)
+
+
+class StoredAnswerTests(StoredPostCase):
     def ask(self, topic="homework", child=None, now=None, period=""):
         self.now = now or self.now
         reply = self.as_parent("GET", f"/children/{child or self.maya}/{topic}{period}")
@@ -188,22 +207,6 @@ class StoredAnswerTests(PostCase):
                     answer = self.ask(now=at(day, 22))
                     self.assertEqual((answer["summary_date"], [item["title"] for item in answer["assignments"]]),
                                      (f"2027-03-0{day}", titles))
-
-    def store_a_week(self):
-        """Posts from the days around the week that ends on Thursday 4 March."""
-        before = at(1, 0) - timedelta(days=4)  # Thursday.
-        for class_id, title, published_at, topic in (
-            (self.math, "The week before", before.replace(hour=23), "homework"),
-            (self.science, "Saturday", (before + timedelta(days=2)).replace(hour=12), "homework"),
-            (self.math, "Sunday", (before + timedelta(days=3)).replace(hour=10), "homework"),
-            (self.math, "Tuesday", at(2, 10), "homework"), (self.math, "Tuesday evening", at(2, 19), "homework"),
-            (self.science, "Thursday", at(4, 9), "homework"), (self.math, "Thursday too", at(4, 10), "homework"),
-            (self.math, "Friday", at(5, 10), "homework"), (self.math, "Next Sunday", at(7, 10), "homework"),
-            (self.math, "Fractions", at(3, 10), "lessons"),
-            (self.math, "Early exam", at(1, 10), "exams"), (self.science, "Late exam", at(2, 20), "exams"),
-            (self.math, "Trip", at(3, 10), "announcements"), (self.math, "Sale", at(5, 9), "announcements"),
-        ):
-            self.store(class_id, title, published_at, topic)
 
     def week(self, day, period="", part="assignments", **values):
         """The posts of an answer at 11:00, as [day of the summary, title], and with the day of publication if it differs."""

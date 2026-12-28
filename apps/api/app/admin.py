@@ -1,4 +1,4 @@
-"""Administrator routes for the term, holidays, students, families, classes, messages, and account deletion."""
+"""Administrator routes for the term, holidays, students, families, classes, archive, messages, and accounts."""
 
 from datetime import date
 from typing import Annotated, Any
@@ -8,6 +8,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
+from .archive import Archive
 from .auth import NO_STORE, Auth, SignedInUser
 from .classes import ClassChanges, Classes
 from .families import MAX_SEATS, Families, FamilyError, family_link
@@ -68,6 +69,7 @@ def _refused(error: StudentListError | FamilyError) -> HTTPException:
 
 def admin_router(families: Families, classes: Classes, messages: Messages, auth: Auth) -> APIRouter:
     lists = StudentLists(families.cipher, families.names, families.sessions)
+    archive = Archive(families)
 
     def no_store(response: Response) -> None:
         response.headers.update(NO_STORE)
@@ -158,6 +160,17 @@ def admin_router(families: Families, classes: Classes, messages: Messages, auth:
     @router.get("/last-read")
     def posts_read() -> Any:
         return last_read(families.sessions)
+
+    @router.get("/archive")
+    def archive_choices() -> Any:
+        return archive.choices()
+
+    @router.get("/archive/{section_id}/{first}")
+    def archived_week(section_id: RowId, first: date) -> Any:
+        found = archive.week(section_id, first)
+        if found is None:
+            raise HTTPException(status_code=404, detail="This section or week is not in the archive.", headers=NO_STORE)
+        return found
 
     @router.post("/classes/check")
     async def check_classes(request: Request) -> Any:

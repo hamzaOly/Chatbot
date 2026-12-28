@@ -1,4 +1,4 @@
-import { request, type Conversation } from "./api";
+import { request, type Conversation, type HomeworkItem, type Week } from "./api";
 
 export interface SectionCount { grade: string; section: string; students: number }
 export interface Period { name: string; starts_on: string; ends_on: string }
@@ -37,6 +37,14 @@ export interface CheckedClasses {
   /** Null when the file has no teacher emails, which leaves the saved teachers as they are. */
   without_teacher: number | null;
 }
+/** What the archive can show. The newest week comes first. */
+export interface ArchiveChoices { sections: { section_id: number; grade: string; section: string }[]; weeks: Week[] }
+export interface ArchivedWeek {
+  week: Week;
+  lessons: HomeworkItem[]; homework: HomeworkItem[]; exams: HomeworkItem[]; announcements: HomeworkItem[];
+  /** Subjects that were not read after the week, so some of their posts may be missing. */
+  unverified_subjects: string[];
+}
 export interface StoredConversation {
   conversation_id: number; student: string; grade: string; section: string; subject: string; teacher: string;
   messages: number; last_at: string;
@@ -65,6 +73,8 @@ export const adminApi = {
     request<Term>(`/admin/students/import?${query(expected)}`, "POST", file),
   classes: () => request<ClassInfo[]>("/admin/classes"),
   lastRead: () => request<LastRead | null>("/admin/last-read"),
+  archive: () => request<ArchiveChoices>("/admin/archive"),
+  archivedWeek: (section: number, first: string) => request<ArchivedWeek>(`/admin/archive/${section}/${first}`),
   checkClasses: (file: Blob) => request<CheckedClasses>("/admin/classes/check", "POST", file),
   importClasses: (file: Blob, expected: ClassChanges) =>
     request<unknown>(`/admin/classes/import?${query(expected)}`, "POST", file),

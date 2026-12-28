@@ -11,6 +11,7 @@ This folder holds the FastAPI backend and the phase one feasibility tools. Every
 | [app/drive_probe.py](app/drive_probe.py) | Reads text from a Google Doc or text-based PDF in one approved Drive folder. |
 | [app/homework.py](app/homework.py) | Defines the school days, the periods of a day's and a week's summary, and the reply format, and builds the first demo's answers. |
 | [app/posts.py](app/posts.py) | Answers homework and lesson questions from the stored posts, and knows which classes missed their latest read. |
+| [app/archive.py](app/archive.py) | The administrator's archive: the posts of a section and week, worked out from the stored posts and the holidays. |
 | [app/sync.py](app/sync.py) | Reads the published posts of the linked classes from Classroom and stores them. |
 | [app/sync_demo.py](app/sync_demo.py) | Runs the same read on invented classes from a JSON file, without contacting Google. |
 | [app/homework_demo.py](app/homework_demo.py) | Opt-in local app with three synthetic homework scenarios. |
@@ -30,7 +31,7 @@ This folder holds the FastAPI backend and the phase one feasibility tools. Every
 | [app/names.py](app/names.py) | Unifies spelling variants of student names and of email addresses, and turns them into keyed hashes. |
 | [app/student_list.py](app/student_list.py) | Sets the current term and imports its student list from Excel, for the dashboard and a local command. Keeps the term's holidays for the dashboard. |
 | [app/families.py](app/families.py) | Family invitation links: the joining rules, their routes, and administration for the dashboard and a local command. |
-| [app/admin.py](app/admin.py) | Administrator routes for the term, holidays, the student list, families, class links, the last read of posts, and conversations. |
+| [app/admin.py](app/admin.py) | Administrator routes for the term, holidays, the student list, families, class links, the last read of posts, the archive, and conversations. |
 | [app/retention.py](app/retention.py) | Local command that deletes records whose retention period is over. |
 | [app/users.py](app/users.py) | Local command that lists signed-in users with masked emails and makes one the administrator. |
 | [app/signin_demo.html](app/signin_demo.html) | Opt-in local page for checking Google sign-in and session extensions. |
@@ -89,7 +90,7 @@ Sign-in is on when `SIGNIN_CLIENT_ID` holds the Web client ID of the sign-in pro
 | `POST /admin/users/{id}/revoke-sessions` | Administrator | Ends all of a user's sessions. |
 | `POST /admin/users/{id}/disable` | Administrator | Disables the user and ends their sessions. |
 
-The dashboard routes are `/admin/term`, `/admin/students/check`, `/admin/students/import`, `/admin/students/find`, `/admin/last-read`, and those under `/admin/classes`, `/admin/families`, and `/admin/conversations`. All need the administrator. An Excel file is sent as the raw request body and is never stored. A refusal has status 409 and a short code instead of a message.
+The dashboard routes are `/admin/term`, `/admin/students/check`, `/admin/students/import`, `/admin/students/find`, `/admin/last-read`, and those under `/admin/holidays`, `/admin/classes`, `/admin/families`, and `/admin/conversations`. `GET /admin/archive` lists the sections and weeks of the archive, and `GET /admin/archive/{section_id}/{first}` returns the week that starts on this Sunday, such as `2026-12-27`. All need the administrator. An Excel file is sent as the raw request body and is never stored. A refusal has status 409 and a short code instead of a message.
 
 Parent sessions last 120 days and administrator and staff sessions 12 hours. Teachers have parent sessions, and the `/teacher` routes also need a Google sign-in from the last 30 days. A web request that changes state with the session cookie must come from an origin in `SIGNIN_ORIGINS`, which defaults to `http://localhost:8000`.
 

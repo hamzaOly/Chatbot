@@ -36,8 +36,8 @@ class SyncDemoTests(ClassCase):
         output = io.StringIO()
         return main([str(self.path)], output, now=lambda: self.now), output.getvalue()
 
-    def titles(self, topic="homework"):
-        return [item["title"] for item in self.as_parent("GET", f"{self.child_path}/{topic}").json()["assignments"]]
+    def titles(self, topic="homework", part="assignments"):
+        return [item["title"] for item in self.as_parent("GET", f"{self.child_path}/{topic}").json()[part]]
 
     def test_posts_without_a_time_appear_in_the_summary_shown_now(self):
         for now, expected in ((at(1, 12), at(1, 12)), (at(1, 20), at(1, 17, 59)), (at(2, 8), at(1, 17, 59)),
@@ -53,7 +53,8 @@ class SyncDemoTests(ClassCase):
         self.assertEqual(status, 1)  # The science class is not in the file.
         self.assertIn("Linked classes: 1 read, 1 not read (not_found 1)", output)
         self.assertIn("without a class link, not read: 1", output)
-        self.assertEqual((self.titles(), self.titles("lessons")), (["Exercises"], ["Today we studied fractions"]))
+        self.assertEqual((self.titles(), self.titles("lessons"), self.titles("lessons", "announcements")),
+                         (["Exercises"], [], ["Today we studied fractions"]))
 
         self.now += timedelta(minutes=10)
         course["courseWork"] += [{"title": "Added later"}, {"title": "Draft", "state": "DRAFT"},
@@ -61,7 +62,8 @@ class SyncDemoTests(ClassCase):
         science = {"alternateLink": link("fakesc1"), "courseWorkMaterial": [{"title": "Plants"}]}
         self.assertEqual(self.run_file({"courses": [course, science]})[0], 0)
         self.assertEqual(sorted(self.titles()), ["Added later", "Exercises"])
-        self.assertEqual(self.titles("lessons"), ["Today we studied fractions", "Plants"])
+        self.assertEqual((self.titles("lessons"), self.titles(part="announcements")),
+                         (["Plants"], ["Today we studied fractions"]))
 
         # On another day the same file counts as published again.
         self.now = at(2, 10)

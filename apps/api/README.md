@@ -19,7 +19,7 @@ This folder holds the FastAPI backend and the phase one feasibility tools. Every
 | [app/db.py](app/db.py) | Creates the database engine from `DATABASE_URL` and hides bound values from logs. |
 | [app/models.py](app/models.py) | Defines the reader, sync, user, session, nonce, audit, term, section, student, family, class, enrollment, post, and message tables. |
 | [app/crypto.py](app/crypto.py) | Encrypts OAuth secrets before storage and creates the owner-only key file. |
-| [alembic/](alembic/) | Database migrations. [0001_reader_accounts.py](alembic/versions/0001_reader_accounts.py) creates the reader, OAuth state, and sync tables. [0002_sign_in_and_sessions.py](alembic/versions/0002_sign_in_and_sessions.py) creates the user, session, sign-in nonce, and audit tables. [0003_students_and_families.py](alembic/versions/0003_students_and_families.py) creates the term, section, student, and family tables. [0004_class_invites_and_enrollment.py](alembic/versions/0004_class_invites_and_enrollment.py) creates the class link and enrollment tables. [0005_class_posts.py](alembic/versions/0005_class_posts.py) creates the post table. [0006_teacher_messages.py](alembic/versions/0006_teacher_messages.py) adds the teachers of classes and creates the message tables. |
+| [alembic/](alembic/) | Database migrations. [0001_reader_accounts.py](alembic/versions/0001_reader_accounts.py) creates the reader, OAuth state, and sync tables. [0002_sign_in_and_sessions.py](alembic/versions/0002_sign_in_and_sessions.py) creates the user, session, sign-in nonce, and audit tables. [0003_students_and_families.py](alembic/versions/0003_students_and_families.py) creates the term, section, student, and family tables. [0004_class_invites_and_enrollment.py](alembic/versions/0004_class_invites_and_enrollment.py) creates the class link and enrollment tables. [0005_class_posts.py](alembic/versions/0005_class_posts.py) creates the post table. [0006_teacher_messages.py](alembic/versions/0006_teacher_messages.py) adds the teachers of classes and creates the message tables. [0007_announcement_topics.py](alembic/versions/0007_announcement_topics.py) separates announcements from the lessons. |
 | [app/google_oauth.py](app/google_oauth.py) | Reads the Web client file, builds the consent URL with PKCE, checks scopes and identity, and calls Google's token and revoke endpoints. |
 | [app/reader_accounts.py](app/reader_accounts.py) | Links each reader account once, stores its encrypted refresh token, refreshes access tokens, and serves the local admin routes. |
 | [app/classes.py](app/classes.py) | Imports class links, codes, and teachers from Excel, and keeps each family's enrollment progress. |
@@ -76,7 +76,7 @@ Sign-in is on when `SIGNIN_CLIENT_ID` holds the Web client ID of the sign-in pro
 | `POST /auth/sign-out` | Signed in | Ends the current session. |
 | `GET /me` | Signed in | Role, name, and session expiry. |
 | `GET /children` | Signed in | ID and full name of each child confirmed in the user's family in the running term. |
-| `GET /children/{id}/homework` and `/lessons` | Signed in | Published posts of a confirmed child's section, by subject, with the time of the last update and the subjects that could not be checked. |
+| `GET /children/{id}/homework` and `/lessons` | Signed in | Published posts of a confirmed child's section, by subject, with the time of the last update and the subjects that could not be checked. Both answers also list the `exams` and `announcements` of the same period. |
 | `GET /messages/status` | Signed in | Whether the account teaches, and its counts of new messages. A teacher's first request connects the account to the classes that name its email. |
 | `GET /children/{id}/teachers` | Signed in | The teachers of a confirmed child's subjects. |
 | `GET` and `POST /children/{id}/teachers/{class_id}/messages` | Signed in | Reads the family's conversation about a subject, or adds a message. |
@@ -146,7 +146,7 @@ Use the [dashboard](../client/README.md) after importing the student list. The `
 | Column | Content |
 |---|---|
 | 1. Grade, 2. Section | A section that has students in the current list. Its letter may be Latin or Arabic in either file. |
-| 3. Subject | Families follow the order of the rows. |
+| 3. Subject | Families follow the order of the rows. Write `All subjects`, in Arabic or English, for a class that covers everything, as in kindergarten. The chat then shows its posts without a subject. |
 | 4. Invite link | Starts with `https://classroom.google.com/c/`. |
 | 5. Class code | 5 to 12 English letters and numbers. |
 | 6. Class name | A reminder. It is ignored. |
@@ -180,7 +180,7 @@ The administrator's openings are stored in `audit_event` as `open_conversation`,
 
 ## Read and Store Classroom Posts
 
-The chat answers from posts stored in the database, never from Google directly. The read needs migration `0005` and the [class links](#import-class-links), because a link decides the section and subject of a class. Posts of other courses are never requested. The [phase 4 plan](../../docs/implementation/PHASE_4_PLAN.md) has the rules.
+The chat answers from posts stored in the database, never from Google directly. The read needs migration `0007` and the [class links](#import-class-links), because a link decides the section and subject of a class. Posts of other courses are never requested. The [phase 4 plan](../../docs/implementation/PHASE_4_PLAN.md) has the rules.
 
 Reading the school's real posts needs the owner's approval first. Run from `apps/api`:
 
@@ -189,7 +189,7 @@ ADMIN_SETUP_KEY="$(cat ~/.config/al-safwa/admin-setup.key)" DATABASE_URL="postgr
   "$venv_dir/bin/python" -m app.sync
 ```
 
-The command prints counts only. The exit code is 0 when every linked class was read, 1 when some were not, and 2 when nothing could start. A class that cannot be read keeps its stored posts. Until the read runs on a schedule, answers say that they could not be checked 30 minutes after a missed read time: 14:30 and 18:05 Sunday through Thursday, and 08:30 Monday through Friday.
+The command prints counts only, including the posts that it does not store: posts for chosen students and attendance lists. The exit code is 0 when every linked class was read, 1 when some were not, and 2 when nothing could start. A class that cannot be read keeps its stored posts. Until the read runs on a schedule, answers say that they could not be checked 30 minutes after a missed read time: 14:30 and 18:05 Sunday through Thursday, and 08:30 Monday through Friday.
 
 ### Try it without Google
 
@@ -198,7 +198,7 @@ The command prints counts only. The exit code is 0 when every linked class was r
 ```json
 {"courses": [{
   "name": "Mathematics 5 B", "alternateLink": "https://classroom.google.com/c/FAKE501",
-  "announcements": [{"text": "Today we studied fractions."}],
+  "announcements": [{"text": "The mathematics exam is on Sunday."}],
   "courseWork": [{"title": "Exercises 1 to 4"}],
   "courseWorkMaterial": [{"title": "Fractions worksheet"}]
 }]}
@@ -208,7 +208,7 @@ The command prints counts only. The exit code is 0 when every linked class was r
 DATABASE_URL="postgresql+psycopg:///al_safwa_dev" "$venv_dir/bin/python" -m app.sync_demo ~/classroom-fake.json
 ```
 
-The class links must hold the same course links. A post without `creationTime` appears in the answers shown at that moment. Running the same file on another day publishes its posts again. Add `"creationTime": "2027-02-01T19:00:00+03:00"` to try a post published after 18:00. Post links in the answers are invented and open no real post.
+The chat shows this material as a lesson, the coursework as homework, and the announcement under the exams. The class links must hold the same course links. A post without `creationTime` appears in the answers shown at that moment. Running the same file on another day publishes its posts again. Add `"creationTime": "2027-02-01T19:00:00+03:00"` to try a post published after 18:00. Post links in the answers are invented and open no real post.
 
 ## Manage Family Links
 
@@ -345,7 +345,7 @@ This is the first version of the answers, kept for its demo. With families, the 
 
 `GET /children/{child_id}/homework` is available when a local caller builds the app with `create_app(homework=...)` and supplies a `HomeworkAnswers` instance with synthetic data. The bearer token identifies a synthetic parent. The server resolves the selected child's section from that parent's configured grants before reading assignments. The default server leaves this route disabled.
 
-The response contains a status (`found`, `empty`, or `unverified`), a message, and an assignment list. The response labels the summary with `summary_date`. Each item includes its title, source link, and original school-local publication date (`published_on`). The synthetic source receives a section and a publication interval, with an inclusive start and exclusive end. On ordinary Sunday through Wednesday school days, publication at or after 18:00 belongs to the next summary. The displayed summary changes at 09:00 the following morning in `Asia/Amman`. Thursday's summary accepts posts until midnight and stays displayed on Friday until 09:00. Future posts remain hidden.
+The response contains a status (`found`, `empty`, or `unverified`), a message, and an assignment list. The lists for exams and announcements stay empty here. The response labels the summary with `summary_date`. Each item includes its title, source link, and original school-local publication date (`published_on`). The synthetic source receives a section and a publication interval, with an inclusive start and exclusive end. On ordinary Sunday through Wednesday school days, publication at or after 18:00 belongs to the next summary. The displayed summary changes at 09:00 the following morning in `Asia/Amman`. Thursday's summary accepts posts until midnight and stays displayed on Friday until 09:00. Future posts remain hidden.
 
 Not implemented yet: the weekly summary, holiday handling, and posts published on Friday or Saturday. [tests/test_homework.py](tests/test_homework.py) exercises the endpoint with synthetic grants, assignments, and read failures.
 

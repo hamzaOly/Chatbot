@@ -43,7 +43,7 @@ Check identity and grants on the server before retrieving section content or dis
 ## Data Boundaries
 
 - Store the term student list, family links, and parent data within the system, encrypted and access-controlled. Keep verification records out of the search index, chat logs, and model requests.
-- Store published Classroom posts as readable text, because the whole class sees them. Keep only their title, link, and time, and delete them when the term ends. Never store posts for chosen students.
+- Store published Classroom posts as readable text, because the whole class sees them. Keep only their title, link, and time, and delete them when the term ends. Never store posts for chosen students, or attendance lists, which name children.
 - Messages between families and teachers are personal, unlike published posts. Follow the [rules for messages](#messages).
 - Process raw questions and child-name matching internally. An external model receives only a generalized question and cleared excerpts free of personal data. A document may still contain sensitive material after its source is approved. Withhold uncertain content.
 - Store API credentials and school-account authorizations on the backend. Use read-only access for Classroom and Drive, encrypted transport, and restricted storage and backups.

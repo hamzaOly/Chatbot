@@ -60,6 +60,8 @@ class HomeworkAnswerTests(unittest.TestCase):
                 "assignments": [],
                 "unverified_subjects": [],
                 "updated_at": None,
+                "exams": [],
+                "announcements": [],
             },
         )
 
@@ -77,6 +79,8 @@ class HomeworkAnswerTests(unittest.TestCase):
                 "assignments": [],
                 "unverified_subjects": [],
                 "updated_at": None,
+                "exams": [],
+                "announcements": [],
             },
         )
 

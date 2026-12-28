@@ -32,11 +32,13 @@ class HomeworkItem:
     title: str | None
     source_link: str | None
     published_on: date
+    # Empty when the class covers every subject.
     subject: str | None = None
 
 
 @dataclass(frozen=True)
 class HomeworkAnswer:
+    # The status is about the question's own topic, not about the announcements below.
     # "partial" means that nothing was found, and only some of the subjects could be checked.
     status: Literal["found", "empty", "partial", "unverified", "no_classes"]
     message: str
@@ -45,6 +47,10 @@ class HomeworkAnswer:
     unverified_subjects: list[str] = field(default_factory=list)
     # The checked subjects are complete up to this time.
     updated_at: datetime | None = None
+    # What else the teachers announced in the period. Every answer lists it, so a family does not
+    # miss an exam because it asked the other question.
+    exams: list[HomeworkItem] = field(default_factory=list)
+    announcements: list[HomeworkItem] = field(default_factory=list)
 
 
 def school_now() -> datetime:

@@ -10,7 +10,7 @@
 
 The class links file maps each course to a grade, section, and subject. The course is recognized by its link, so renaming a class does not change its mapping. The administrator corrects unclear names in the file. When accounts overlap, each course is read once. Posts of unmapped courses are never requested.
 
-Posts are stored by source ID and original publication time, so repeated synchronizations do not duplicate them. The [phase 4 plan](../implementation/PHASE_4_PLAN.md) has the rules for homework, lessons, and publication time. Verify that pilot parents can open Classroom links with their own accounts. The first version reads published text. Non-text attachments require separate evaluation.
+Posts are stored by source ID and original publication time, so repeated synchronizations do not duplicate them. The [phase 4 plan](../implementation/PHASE_4_PLAN.md) has the rules for homework, lessons, announcements, and publication time. Verify that pilot parents can open Classroom links with their own accounts. The first version reads published text. Non-text attachments require separate evaluation.
 
 ## Classroom Synchronization Schedule
 

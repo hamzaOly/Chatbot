@@ -11,6 +11,11 @@ from .homework import AMMAN, ONE_DAY, SCHOOL_DAYS, HomeworkAnswer, HomeworkItem,
 from .models import ClassInvite, ClassPost, SyncRun, Term
 
 
+# Announcements are neither lessons nor homework, so every answer lists them apart.
+ANNOUNCED = ("exams", "announcements")
+# "All subjects" in both languages, as a normalized subject name. A kindergarten section has one class
+# for everything, so this name does not tell what a post is about, and answers leave it out.
+ALL_SUBJECTS = frozenset({"\u062c\u0645\u064a\u0639\u0627\u0644\u0645\u0648\u0627\u062f", "allsubjects"})
 # The approved read times in school time, with their weekdays. Monday is 0.
 READ_TIMES = (
     (time(8, 30), frozenset({0, 1, 2, 3, 4})),
@@ -56,19 +61,20 @@ class StoredPosts:
                 .where(Term.is_current, ClassInvite.section_id == int(section_id))
                 .order_by(ClassInvite.position, ClassInvite.id)
             ).all()
-            posts = session.execute(
-                select(ClassInvite.subject, ClassPost)
-                .join(ClassInvite, ClassInvite.id == ClassPost.class_invite_id)
+            posts = session.scalars(
+                select(ClassPost).join(ClassInvite, ClassInvite.id == ClassPost.class_invite_id)
                 .where(
-                    ClassInvite.id.in_([item.id for item in classes]), ClassPost.topic == self.topic,
+                    ClassInvite.id.in_([item.id for item in classes]), ClassPost.topic.in_((self.topic, *ANNOUNCED)),
                     ClassPost.published_at >= start, ClassPost.published_at < end, ClassPost.published_at <= now,
                 )
                 .order_by(ClassInvite.position, ClassInvite.id, ClassPost.published_at, ClassPost.kind, ClassPost.post_id)
             ).all()
-        items = [
-            HomeworkItem(post.title, post.link, post.published_at.astimezone(AMMAN).date(), subject)
-            for subject, post in posts
-        ]
+        subjects = {item.id: None if item.subject_key in ALL_SUBJECTS else item.subject for item in classes}
+        listed: dict[str, list[HomeworkItem]] = {topic: [] for topic in (self.topic, *ANNOUNCED)}
+        for post in posts:
+            listed[post.topic].append(HomeworkItem(
+                post.title, post.link, post.published_at.astimezone(AMMAN).date(), subjects[post.class_invite_id]))
+        items = listed[self.topic]
         checked = [item.read_at for item in classes if item.read_at is not None and item.read_at >= needed]
         unchecked = [item.subject for item in classes if item.read_at is None or item.read_at < needed]
         if not classes:
@@ -81,7 +87,10 @@ class StoredPosts:
             status, message = "partial", f"No published {self.topic} for {day} in the checked subjects."
         else:
             status, message = "unverified", f"{self.topic.capitalize()} could not be verified."
-        return HomeworkAnswer(status, message, items, day, unchecked, min(checked, default=None))
+        return HomeworkAnswer(
+            status, message, items, day, unchecked, min(checked, default=None),
+            exams=listed["exams"], announcements=listed["announcements"],
+        )
 
 
 @dataclass(frozen=True)

@@ -531,11 +531,12 @@ are longer and may name students, and the link already leads to them.
 
 ## What counts as homework, and when a post was published
 
-Assignments and questions are homework. Materials and announcements are lessons, except an
-announcement that contains the Arabic word for homework, because homework can be announced that
-way. The owner approved this rule. The English word was added for classes taught in English. The
-Arabic word is compared exactly, because "and answer" differs from it only by a hamza. A language
-model was rejected here: it costs money, sends school content outside, and is harder to check.
+Assignments and questions are homework, and so is an announcement that contains the Arabic word for
+homework, because homework can be announced that way. The owner approved this rule. The English word
+was added for classes taught in English. The Arabic word is compared exactly, because "and answer"
+differs from it only by a hamza. A language model was rejected here: it costs money, sends school
+content outside, and is harder to check. Every other post was a lesson until the first trial with
+real posts, which led to [separate headings for announcements](#announcements-are-not-lessons).
 
 Google returns when a post was created, not when it was published, and none of 16,169 posts had a
 scheduled time (U-01). A draft written on Sunday and published on Tuesday would therefore appear
@@ -543,6 +544,53 @@ in Sunday's summary, where nobody looks for it anymore. A post that is older tha
 read but was not found by it cannot have been published before that read. Its last update time is
 used, or the time of the current read when that is also too old. The first read of a class has
 nothing to compare with and uses the creation time.
+
+## Announcements are not lessons
+
+In the first trial with real posts, the chat showed five lessons for the latest school day, and none
+of them was one. Three were exam reminders, and the other two were one advertisement for a sports
+course. Of the 1,162 posts that counted as lessons, 778 were announcements. On 2026-12-28 the owner
+approved three headings: only materials are lessons, announcements with a word for exam or test are
+exams, and all others are teachers' announcements.
+
+Both questions list the exams and announcements after their own posts, so a family that asks about
+homework does not miss an exam. A question about both topics shows them once. Hiding announcements
+that look unimportant was rejected, and so was finding lessons among them by their words. A real
+lesson can be written as an announcement, and no rule can tell reliably.
+
+A post is sorted when it is read, because only the first 200 characters are stored. Of 154
+announcements about exams, 8 name them only later in the text. The Arabic words for exams are
+compared without hamzas, unlike the word for homework: 16 announcements had one that does not
+belong there, and it does not turn these words into others. English words must stand alone, so "for
+example" and "the latest" do not count.
+
+With more headings, an answer is often taller than a phone's screen. The chat used to scroll to the
+end of a new answer, which hid its first line. It now shows an answer from its question on.
+
+## A class for every subject shows no subject
+
+A kindergarten section has one Classroom class for everything, and Google does not say which subject
+an announcement is about. The answers repeated "All subjects" beside every post, which told families
+nothing, so the owner approved leaving it out. The name still identifies the class when a family joins
+it or writes to its teacher. Guessing the subject from the text was rejected. Of 318 kindergarten
+posts, 126 name one subject, which families read anyway, and 53 only have a word that points at one.
+The other 139 name none or several. Teachers can solve this by starting a post with its subject.
+
+## Attendance lists are not stored
+
+A kindergarten teacher announces who is absent, by name. Classroom shows this to the class, but the
+assistant would also keep the names and show them to every family of the section. On 2026-12-28 the
+owner approved leaving out announcements whose first word is "absence". All 11 lists in the trial
+started with it and had two to seven words. The program also accepts "absent", both words without the
+article, and the English words, because other teachers may write them. Looking for the word anywhere
+in the text was rejected, because ordinary announcements say "because of the absence".
+
+## A temporary database for the trial with real posts
+
+The trial used a separate PostgreSQL server in a private folder, reachable only by the local user.
+`al_safwa_dev` keeps invented data only, and deleting one folder removed every real post. Storing the
+posts in `al_safwa_dev` was rejected, because real and invented records would have been mixed. The
+local user may not create databases on the main server, and this permission was not changed for a trial.
 
 ## When an answer counts as checked
 

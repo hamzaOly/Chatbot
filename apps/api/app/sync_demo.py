@@ -5,7 +5,7 @@ through simulated replies and stores the posts in the local database.
 
 {"courses": [{
     "name": "Mathematics 5 B", "alternateLink": "https://classroom.google.com/c/FAKE501",
-    "announcements": [{"text": "Today we studied fractions."}],
+    "announcements": [{"text": "The mathematics exam is on Sunday."}],
     "courseWork": [{"title": "Exercises 1 to 4"}],
     "courseWorkMaterial": [{"title": "Fractions worksheet"}]
 }]}

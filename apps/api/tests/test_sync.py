@@ -16,7 +16,7 @@ from test_sync_measure import RESULT_KEYS, FakeClassroom, tokens
 
 MATH, SCIENCE = row(5, "B", "Math", "fakema1"), row(5, "B", "Science", "fakesc1")
 SEVENTH = row(7, "A", "Math", "fakema7")
-HOMEWORK = arabic("wajb")
+HOMEWORK, EXAM = arabic("wajb"), arabic("amtHan")
 
 
 def course(course_id, code, state="ACTIVE"):
@@ -86,7 +86,7 @@ class SyncTests(PostCase):
         self.assertEqual(status, "succeeded")
         created = datetime(2027, 3, 1, 7, tzinfo=UTC)
         self.assertEqual(self.stored(), {
-            ("announcement", "1"): ("lessons", "Today we studied fractions", created),
+            ("announcement", "1"): ("announcements", "Today we studied fractions", created),
             ("coursework", "1"): ("homework", "Exercises 1 to 4", created),
             ("material", "2"): ("lessons", "Worksheet", created),
         })
@@ -95,7 +95,9 @@ class SyncTests(PostCase):
         self.assertEqual(set(self.read_times().values()), {self.now})
         self.assertEqual(counts["classes"], {"read": 3, "unread": 0, "unread_by_reason": {}})
         self.assertEqual(counts["courses"], {"unlinked": 1})
-        self.assertEqual(counts["posts"], {"homework": 2, "lessons": 2, "for_chosen_students": 0})
+        self.assertEqual(counts["posts"], {
+            "homework": 2, "lessons": 1, "exams": 0, "announcements": 1,
+            "for_chosen_students": 0, "attendance_lists": 0})
 
         # The archived course and the one without a class link are listed, but their posts are not requested.
         self.assertEqual({path.split("/")[1] for _, path, _ in self.google.requests if "/" in path},
@@ -126,16 +128,39 @@ class SyncTests(PostCase):
         })
         self.assertEqual(counts["posts"]["for_chosen_students"], 2)
 
-    def test_coursework_is_homework_and_so_are_announcements_that_mention_it(self):
+    def test_attendance_lists_are_not_stored(self):
+        absence, absentees = arabic("algyab"), arabic("alga\N{ARABIC LETTER YEH WITH HAMZA ABOVE}bwn")
+        lists = [f"{absence} Maya Omar", f"\n* 5/10 {arabic('gyab')}: Maya", f"{absentees}: Maya",
+                 f"{absence} {EXAM} Maya", "Absent today: Maya"]
+        others = [f"{arabic('bsbb')} {absence} Maya", "Maya was absent", HOMEWORK]
+        self.publish("c-math", announcements=[
+            post(str(number), text=text) for number, text in enumerate([*lists, *others])
+        ], coursework=[post("title", title=absence)])
+        output = io.StringIO()
+        self.assertEqual(run_sync(self.syncer(), [1], output), 0)
+        self.assertCountEqual([title for _, title, _ in self.stored().values()], [*others, absence])
+        self.assertIn(f"Attendance lists, not stored: {len(lists)}\n", output.getvalue())
+        self.assertNotIn("Maya", output.getvalue())
+
+    def test_the_kind_and_the_words_of_a_post_decide_its_topic(self):
         for kind, text, topic in (
-            ("coursework", "Anything", "homework"), ("material", HOMEWORK, "lessons"),
-            ("announcement", "Today we studied fractions", "lessons"),
+            ("coursework", "Anything", "homework"), ("coursework", EXAM, "homework"),
+            ("material", "Worksheet", "lessons"), ("material", f"{HOMEWORK} {EXAM}", "lessons"),
+            ("announcement", "Today we studied fractions", "announcements"), ("announcement", "", "announcements"),
             ("announcement", f"al{HOMEWORK}: 5", "homework"), ("announcement", f"{arabic('al')}{HOMEWORK}at", "homework"),
             ("announcement", "HOMEWORK: page 5", "homework"),
             ("announcement", arabic("waj\N{ARABIC KASRA}b"), "homework"),
             ("announcement", arabic("wa\N{ARABIC TATWEEL}jb"), "homework"),
-            ("announcement", arabic("wAjb"), "lessons"),  # "And answer" differs only by its hamza.
-            ("announcement", arabic("w ajb"), "lessons"),
+            ("announcement", arabic("wAjb"), "announcements"),  # "And answer" differs only by its hamza.
+            ("announcement", arabic("w ajb"), "announcements"),
+            ("announcement", f"{arabic('al')}{EXAM}{arabic('at')} 5", "exams"),
+            ("announcement", arabic("aKtbar"), "exams"), ("announcement", arabic("kwyz"), "exams"),
+            ("announcement", arabic("ImtHan"), "exams"),  # A common spelling with a hamza that does not belong there.
+            ("announcement", arabic("alIKtbar"), "exams"), ("announcement", arabic("am\N{ARABIC TATWEEL}tHan"), "exams"),
+            ("announcement", "EXAM tomorrow", "exams"), ("announcement", "Quiz2 and the unit tests", "exams"),
+            ("announcement", f"{arabic('al')}quiz", "exams"),
+            ("announcement", "For example, the latest contest on Quizlet", "announcements"),
+            ("announcement", f"{EXAM} {HOMEWORK}", "homework"),
         ):
             with self.subTest(kind=kind, text=ascii(text)):
                 self.assertEqual(topic_of(kind, text), topic)
@@ -145,9 +170,11 @@ class SyncTests(PostCase):
         self.assertIsNone(short_title(" \n "))
         self.assertEqual(short_title("a" * 200), "a" * 200)
         self.assertEqual(short_title("a" * 500), "a" * 199 + "\N{HORIZONTAL ELLIPSIS}")
-        self.publish("c-math", announcements=[post("1", text="a" * 300 + HOMEWORK)])
+        self.publish("c-math", announcements=[
+            post("1", text="a" * 300 + HOMEWORK), post("2", text="a" * 300 + EXAM), post("3", text="a" * 300)])
         self.sync()
-        self.assertEqual([topic for topic, _, _ in self.stored().values()], ["homework"])
+        self.assertEqual({post_id: topic for (_, post_id), (topic, _, _) in self.stored().items()},
+                         {"1": "homework", "2": "exams", "3": "announcements"})
 
     def test_a_post_missing_from_the_previous_read_was_published_after_it(self):
         old = "2027-02-20T08:00:00Z"
@@ -254,7 +281,7 @@ class SyncTests(PostCase):
         output = io.StringIO()
         self.assertEqual(run_sync(self.syncer(), [1], output), 0)
         for expected in ("Run status: succeeded", "Linked classes: 3 read, 0 not read", "not read: 1",
-                         "Stored posts: 1 homework, 0 lessons"):
+                         "Stored posts: 1 homework, 0 lessons, 0 announcements about exams, 0 other announcements"):
             self.assertIn(expected, output.getvalue())
         for private in ("Secret", "Math", "c-math", "FAKE", "classroom.google.com"):
             self.assertNotIn(private, output.getvalue())

@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 import { App } from "./App";
 import { safeLink } from "./Chat";
 import { formatDate, formatTime, translate, type TextKey } from "./i18n";
@@ -23,7 +23,8 @@ function signedIn() {
 
 function homework(status: string, assignments: unknown[] = [], more: object = {}) {
   return { body: {
-    status, message: "Server text", assignments, summary_date: DAY, unverified_subjects: [], updated_at: null, ...more,
+    status, message: "Server text", assignments, summary_date: DAY, unverified_subjects: [], updated_at: null,
+    exams: [], announcements: [], ...more,
   } };
 }
 
@@ -113,7 +114,42 @@ test("shows published homework with its date and source", async () => {
   expect(link.getAttribute("href")).toBe(`${location.origin}/sources/fractions`);
   screen.getByText(translate("ar", "questionHomework", { name: "Maya" }));
   screen.getByText(translate("ar", "foundHomework", { name: "Maya", date: formatDate("ar", DAY) }));
-  expect(screen.queryByText("Server text")).toBeNull();
+  for (const text of ["Server text", ar.headingExams, ar.headingAnnouncements]) {
+    expect(screen.queryByText(text)).toBeNull();
+  }
+});
+
+test("announcements have their own headings in every answer, once for each question about a child", async () => {
+  signedIn();
+  const post = (title: string) => (
+    { subject: "Math", title, source_link: "https://classroom.google.com/c/x/p/1", published_on: DAY });
+  const announced = { exams: [post("Exam tomorrow")], announcements: [post("Sports course"), post("Bring colors")] };
+  replies["GET /children/maya/lessons"] = homework("empty", [], announced);
+  replies["GET /children/maya/homework"] = homework("found", [post("Exercises")], announced);
+  replies["GET /children/omar/homework"] = homework("empty", [], { exams: [post("Exam on Sunday")] });
+  render(<App />);
+  // The titles under each heading, answer by answer.
+  const answers = () => screen.getAllByText(/./, { selector: ".message.assistant > p:first-child" }).slice(1)
+    .map((line) => within(line.parentElement!))
+    .map((answer) => [ar.headingExams, ar.headingAnnouncements].map((name) => (
+      answer.queryAllByRole("list", { name }).flatMap((list) => (
+        within(list).getAllByRole("link").map((link) => link.textContent))))));
+  const all = [["Exam tomorrow"], ["Sports course", "Bring colors"]];
+
+  fireEvent.click(await screen.findByRole("button", { name: ar.askLessons }));
+  await screen.findByText(translate("ar", "emptyLessons", { name: "Maya", date: formatDate("ar", DAY) }));
+  expect(answers()).toEqual([all]);
+  fireEvent.click(await askButton());
+  await screen.findByRole("link", { name: "Exercises" });
+  expect(answers()).toEqual([all, all]);
+
+  write(`${ar.askLessons} ${ar.askHomework}`);
+  await waitFor(() => expect(answers()).toEqual([all, all, [[], []], all]));
+  write("homework for Maya and Omar");
+  await waitFor(() => expect(answers().slice(4)).toEqual([all, [["Exam on Sunday"], []]]));
+  replies["GET /children/maya/homework"] = { status: 500 };
+  write(`${ar.askLessons} ${ar.askHomework} Maya`);
+  await waitFor(() => expect(answers().slice(6)).toEqual([all, [[], []]]));
 });
 
 test("names the subject of each post, the subjects that were not checked, and the last update", async () => {
@@ -124,7 +160,10 @@ test("names the subject of each post, the subjects that were not checked, and th
     { subject: "Math", title: "Exercises", source_link: "https://classroom.google.com/c/x/a/1", published_on: DAY },
     { subject: "Science", title: null, source_link: null, published_on: DAY },
   ], { unverified_subjects: ["Science", "English"], updated_at: updated });
-  replies["GET /children/omar/homework"] = homework("partial", [], { unverified_subjects: ["Art"], updated_at: updated });
+  replies["GET /children/omar/homework"] = homework("partial", [], {
+    unverified_subjects: ["Art"], updated_at: updated,
+    announcements: [{ subject: null, title: "First letter", source_link: null, published_on: DAY }],
+  });
   replies["GET /children/omar/lessons"] = homework("unverified", [], { unverified_subjects: ["Art", "Math"] });
   replies["GET /children/maya/lessons"] = homework("no_classes");
   render(<App />);
@@ -140,6 +179,9 @@ test("names the subject of each post, the subjects that were not checked, and th
   fireEvent.click(screen.getByRole("radio", { name: "Omar" }));
   fireEvent.click(await askButton());
   await screen.findByText(translate("ar", "partialHomework", { name: "Omar", date }));
+  // A class for every subject does not name one.
+  expect(screen.getAllByRole("listitem").at(-1)!.textContent)
+    .toBe(`First letter${translate("ar", "publishedOn", { date })}`);
   screen.getByText(translate("ar", "notChecked", { subjects: "Art" }));
   fireEvent.click(screen.getByRole("button", { name: ar.askLessons }));
   await screen.findByText(translate("ar", "unverifiedLessons", { name: "Omar" }));
@@ -228,6 +270,22 @@ test("the lessons button asks for lessons, not homework", async () => {
   await screen.findByRole("link", { name: "Mathematics: Fractions" });
   screen.getByText(translate("ar", "foundLessons", { name: "Maya", date: formatDate("ar", DAY) }));
   expect(calls.some((call) => call.path.endsWith("/homework"))).toBe(false);
+});
+
+test("an answer is shown from its question on, because it can be taller than the screen", async () => {
+  signedIn();
+  replies["GET /children/maya/homework"] = homework("empty");
+  const shown: [string, unknown][] = [];
+  Element.prototype.scrollIntoView = function (options) { shown.push([this.textContent, options]); };
+  onTestFinished(() => { delete (Element.prototype as Partial<Element>).scrollIntoView; });
+  render(<App />);
+  await askButton();
+  expect(shown).toEqual([]);
+  for (const text of ["first homework", "second homework"]) {
+    write(text);
+    const answer = translate("ar", "emptyHomework", { name: "Maya", date: formatDate("ar", DAY) });
+    await waitFor(() => expect(shown.at(-1)).toEqual([text + answer, { block: "start" }]));
+  }
 });
 
 test("a typed conversation follows the child and topic, and its text stays in the browser", async () => {

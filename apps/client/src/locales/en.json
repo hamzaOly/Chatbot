@@ -35,6 +35,8 @@
   "partialLessons": "I found no published lessons for {name} for {date} in the subjects I could check.",
   "unverifiedHomework": "I could not check {name}'s homework right now. This does not mean there is none. Please try again later.",
   "unverifiedLessons": "I could not check {name}'s lessons right now. This does not mean there were none. Please try again later.",
+  "headingExams": "Exams:",
+  "headingAnnouncements": "Teachers' announcements:",
   "noClasses": "The school has not added {name}'s subjects yet, so I cannot show lessons or homework.",
   "notChecked": "I could not check the latest posts in: {subjects}. This does not mean there are none.",
   "updatedAt": "Last update: {time}",

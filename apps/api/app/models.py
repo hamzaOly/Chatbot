@@ -279,7 +279,7 @@ class ClassPost(Base):
     __tablename__ = "class_post"
     __table_args__ = (
         CheckConstraint("kind IN ('announcement', 'coursework', 'material')", name="kind_values"),
-        CheckConstraint("topic IN ('homework', 'lessons')", name="topic_values"),
+        CheckConstraint("topic IN ('homework', 'lessons', 'exams', 'announcements')", name="topic_values"),
     )
 
     class_invite_id: Mapped[int] = mapped_column(

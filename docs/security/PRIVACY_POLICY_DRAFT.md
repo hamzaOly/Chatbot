@@ -97,6 +97,7 @@ The text above promises some things the system does not do yet.
 | Old lists, families, messages, inactive accounts, and old records are deleted on time. | **Partly.** A local command shows what is due and deletes it after confirmation (V-31, V-43). Nothing runs on a schedule yet. That is set up with hosting. |
 | Classroom content is deleted when the term ends. | **Partly.** The same local command deletes it (V-40), and nothing runs on a schedule yet. |
 | Everything the assistant keeps is described. | Written above, including teachers and [messages](../implementation/PHASE_3_PLAN.md#36-teachers-and-messages). The owner and the school have not reviewed the new parts. |
+| Teachers' announcements may name children, and the text above does not say so. | **Open.** Attendance lists are not stored (V-49). Other announcements, such as thanks to a pupil, are stored and shown to the families of the section. The owner and the school decide on the text. |
 | Opening a conversation is recorded, and both sides know that the administration can open it. | Implemented and tested with invented data (V-43, V-44). |
 | The administrator can delete an account on request. | Implemented and tested with invented data (V-31). A student is deleted by importing the list without them. |
 | The administrator can show the information held about a person. | **Missing.** The dashboard shows families and children, but not one person's full record. |

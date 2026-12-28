@@ -57,8 +57,8 @@ def class_invite():
                        encrypted_link=b"fake", encrypted_code=b"fake")
 
 
-def class_post(kind="coursework", topic="homework", class_invite_id=1):
-    return ClassPost(class_invite_id=class_invite_id, kind=kind, post_id="1", topic=topic,
+def class_post(kind="coursework", topic="homework", class_invite_id=1, post_id="1"):
+    return ClassPost(class_invite_id=class_invite_id, kind=kind, post_id=post_id, topic=topic,
                      published_at=datetime.now(UTC))
 
 
@@ -84,6 +84,25 @@ class DatabaseTests(MigratedDatabaseCase):
         command.upgrade(self.config, "head")
         with self.engine.connect() as connection:
             self.assertTrue(TABLES <= set(inspect(connection).get_table_names()))
+
+    def test_announcements_change_their_topic_with_the_database_version(self):
+        with self.sessions.begin() as session:
+            for rows in (school(), [class_invite()], [
+                class_post(), class_post("material", "lessons"), class_post("announcement", "homework"),
+                class_post("announcement", "exams", post_id="2"),
+                class_post("announcement", "announcements", post_id="3"),
+            ]):
+                session.add_all(rows)
+                session.flush()
+        self.addCleanup(command.upgrade, self.config, "head")
+        for move, version, announced in ((command.downgrade, "0006", "lessons"),
+                                         (command.upgrade, "head", "announcements")):
+            move(self.config, version)
+            with self.engine.connect() as connection:
+                stored = connection.execute(text("SELECT kind, topic FROM class_post ORDER BY kind, post_id")).all()
+            self.assertEqual([tuple(item) for item in stored], [
+                ("announcement", "homework"), ("announcement", announced), ("announcement", announced),
+                ("coursework", "homework"), ("material", "lessons")])
 
     def test_only_ciphertext_reaches_the_database(self):
         cipher = TokenCipher(Fernet.generate_key())

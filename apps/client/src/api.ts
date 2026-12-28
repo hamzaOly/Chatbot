@@ -1,7 +1,8 @@
 export interface User { user_id: number; role: string; name: string | null }
 export interface Child { child_id: string; name: string }
 export interface HomeworkItem {
-  subject: string; title: string | null; source_link: string | null; published_on: string;
+  /** Empty when the class covers every subject. */
+  subject: string | null; title: string | null; source_link: string | null; published_on: string;
 }
 export type Topic = "homework" | "lessons";
 export interface TopicAnswer {
@@ -11,6 +12,9 @@ export interface TopicAnswer {
   summary_date: string;
   unverified_subjects: string[];
   updated_at: string | null;
+  /** What teachers announced in the same period. The answers to both questions list it. */
+  exams: HomeworkItem[];
+  announcements: HomeworkItem[];
 }
 
 export type Progress = "joined" | "skipped";

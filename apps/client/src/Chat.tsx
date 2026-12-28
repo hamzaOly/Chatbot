@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import { api, ApiError, type Child, type Topic, type TopicAnswer } from "./api";
+import { Fragment, useEffect, useRef, useState } from "react";
+import { api, ApiError, type Child, type HomeworkItem, type Topic, type TopicAnswer } from "./api";
 import { Enrollment } from "./Enrollment";
 import { ChildPicker, Count, shortName } from "./ChildPicker";
 import { formatDate, formatTime, type TextKey } from "./i18n";
@@ -32,6 +32,8 @@ const TOPIC_TEXT = {
     no_classes: "noClasses",
   },
 } as const satisfies Record<Topic, Record<string, TextKey>>;
+/** Announcements are neither lessons nor homework, so they have their own headings in every answer. */
+const ANNOUNCED = [["exams", "headingExams"], ["announcements", "headingAnnouncements"]] as const;
 
 /** Accept only web addresses and paths on this site. */
 export function safeLink(link: string): string | undefined {
@@ -51,12 +53,13 @@ export function Chat({ children, enrollFirst, unread, ...page }: Props) {
   const [topics, setTopics] = useState<Topic[]>([]);
   const [draft, setDraft] = useState("");
   const [writing, setWriting] = useState(false); // The child's teachers are shown in place of the chat.
-  const end = useRef<HTMLDivElement>(null);
+  const latest = useRef<HTMLDivElement>(null);
   const busy = turns.some((turn) => turn.replies.some((reply) => typeof reply === "object" && "topic" in reply && !reply.result));
   const child = children.find((item) => item.child_id === selected);
 
   useEffect(() => {
-    if (turns.length) end.current?.scrollIntoView?.({ block: "end" });
+    // An answer can be taller than a phone's screen, so it is shown from its question on.
+    latest.current?.scrollIntoView?.({ block: "start" });
   }, [turns]);
 
   async function read(about: Child, topic: Topic): Promise<Result | "sessionEnded"> {
@@ -104,7 +107,27 @@ export function Chat({ children, enrollFirst, unread, ...page }: Props) {
     }
   }
 
-  function answer(reply: Reply) {
+  function posts(items: HomeworkItem[], label?: string) {
+    return (
+      <ul aria-label={label}>
+        {items.map((item, index) => {
+          const link = item.source_link ? safeLink(item.source_link) : undefined;
+          const title = item.title ?? t("untitledPost");
+          return (
+            <li key={index}>
+              {item.subject && <><strong><bdi>{item.subject}</bdi>:</strong>{" "}</>}
+              {link
+                ? <a href={link} target="_blank" rel="noopener noreferrer" dir="auto">{title}</a>
+                : <span dir="auto">{title}</span>}
+              <small>{t("publishedOn", { date: formatDate(language, item.published_on) })}</small>
+            </li>
+          );
+        })}
+      </ul>
+    );
+  }
+
+  function answer(reply: Reply, later: Reply[]) {
     if (typeof reply === "string") return <p>{t(reply)}</p>;
     if ("enroll" in reply) {
       const about = reply.enroll;
@@ -135,26 +158,19 @@ export function Chat({ children, enrollFirst, unread, ...page }: Props) {
     const date = formatDate(language, result.summary_date);
     // When no subject could be checked, the first line already says so.
     const unchecked = result.status === "unverified" ? [] : result.unverified_subjects;
+    // One question about both topics gets two answers with the same announcements. The last one shows them.
+    const repeated = later.some((other) => typeof other === "object" && "topic" in other
+      && other.child === reply.child && other.result !== null && typeof other.result === "object");
     return (
       <>
         <p>{t(TOPIC_TEXT[topic][result.status], { name, date })}</p>
-        {result.assignments.length > 0 && (
-          <ul>
-            {result.assignments.map((item, index) => {
-              const link = item.source_link ? safeLink(item.source_link) : undefined;
-              const title = item.title ?? t("untitledPost");
-              return (
-                <li key={index}>
-                  <strong><bdi>{item.subject}</bdi>:</strong>{" "}
-                  {link
-                    ? <a href={link} target="_blank" rel="noopener noreferrer" dir="auto">{title}</a>
-                    : <span dir="auto">{title}</span>}
-                  <small>{t("publishedOn", { date: formatDate(language, item.published_on) })}</small>
-                </li>
-              );
-            })}
-          </ul>
-        )}
+        {result.assignments.length > 0 && posts(result.assignments)}
+        {!repeated && ANNOUNCED.map(([part, heading]) => result[part].length > 0 && (
+          <Fragment key={part}>
+            <p className="part">{t(heading)}</p>
+            {posts(result[part], t(heading))}
+          </Fragment>
+        ))}
         {unchecked.length > 0 && <p>{t("notChecked", { subjects: unchecked.join(t("listSeparator")) })}</p>}
         {result.updated_at && <p><small>{t("updatedAt", { time: formatTime(language, result.updated_at) })}</small></p>}
       </>
@@ -180,14 +196,13 @@ export function Chat({ children, enrollFirst, unread, ...page }: Props) {
         <div className="messages" role="log" aria-label={t("chatLabel")}>
           <div className="message assistant"><p>{t(children.length ? "greeting" : "noChildren")}</p></div>
           {turns.map((turn) => (
-            <div className="turn" key={turn.id}>
+            <div className="turn" key={turn.id} ref={turn.id === turns.length - 1 ? latest : null}>
               {turn.question && <div className="message user"><p dir="auto">{questionText(turn.question)}</p></div>}
               {turn.replies.map((reply, index) => (
-                <div className="message assistant" key={index}>{answer(reply)}</div>
+                <div className="message assistant" key={index}>{answer(reply, turn.replies.slice(index + 1))}</div>
               ))}
             </div>
           ))}
-          <div ref={end} />
         </div>
         {child && (
           <form className="composer" onSubmit={(event) => { event.preventDefault(); send(); }}>

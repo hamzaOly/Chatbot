@@ -5,6 +5,7 @@ Courses that no link names are counted, and their posts are never requested.
 """
 
 import argparse
+import re
 import time
 import unicodedata
 from collections import Counter, defaultdict
@@ -12,7 +13,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from sys import stdout
-from typing import Any, TextIO
+from typing import Any, Literal, TextIO
 
 import httpx
 from sqlalchemy import delete, select
@@ -36,8 +37,21 @@ POST_LINK = "https://classroom.google.com/"
 MAX_TITLE_LENGTH = 200
 # A post for chosen students is not section-wide. An unknown mode is treated the same way.
 WHOLE_CLASS = frozenset({None, "ASSIGNEE_MODE_UNSPECIFIED", "ALL_STUDENTS"})
-# The word "homework" in Arabic is written as code points because repository files are in English.
+TOPICS = ("homework", "lessons", "exams", "announcements")
+# Words that sort announcements. The Arabic ones are code points because repository files are in English.
 HOMEWORK_WORDS = ("\u0648\u0627\u062c\u0628", "homework")
+# Exam, test, and the English word "quiz" in Arabic letters.
+EXAM_WORDS = (
+    "\u0627\u0645\u062a\u062d\u0627\u0646", "\u0627\u062e\u062a\u0628\u0627\u0631", "\u0643\u0648\u064a\u0632",
+)
+# Whole words, because "for example" and "the latest" are not about exams.
+ENGLISH_EXAM_WORDS = re.compile("(?<![a-z])(exams?|quiz(zes)?|tests?)(?![a-z])")
+# The first word of an attendance list: "absence" or "absent", in Arabic with or without the article.
+ATTENDANCE = re.compile(
+    "[\\W\\d_]*(?:(?:\u0627\u0644)?(?:\u063a\u064a\u0627\u0628|\u063a\u0627\u064a\u0628)|absen(?:t|ce))"
+)
+# Why published posts are not stored.
+LEFT_OUT = ("for_chosen_students", "attendance_lists")
 TATWEEL = "\N{ARABIC TATWEEL}"
 # A post from the last minutes before a read can be missing from it, because clocks and lists lag.
 READ_LAG = timedelta(minutes=5)
@@ -58,18 +72,27 @@ class Post:
     updated_at: datetime | None
 
 
+def _plain(text: str, form: Literal["NFKC", "NFKD"]) -> str:
+    """The text without vowel marks and stretching. In NFKD a hamza on a letter is a mark too."""
+    return "".join(
+        character for character in unicodedata.normalize(form, text)
+        if unicodedata.category(character) != "Mn" and character != TATWEEL
+    ).casefold()
+
+
 def topic_of(kind: str, text: str) -> str:
-    """Coursework is homework. Other posts are lessons, except announcements that mention homework."""
+    """Coursework is homework and materials are lessons. The words of an announcement decide its topic."""
     if kind == "coursework":
         return "homework"
-    if kind == "announcement":
-        plain = "".join(
-            character for character in unicodedata.normalize("NFKC", text)
-            if unicodedata.category(character) != "Mn" and character != TATWEEL
-        ).casefold()
-        if any(word in plain for word in HOMEWORK_WORDS):
-            return "homework"
-    return "lessons"
+    if kind == "material":
+        return "lessons"
+    if any(word in _plain(text, "NFKC") for word in HOMEWORK_WORDS):
+        return "homework"
+    # Teachers often write the exam words with a hamza that does not belong there.
+    plain = _plain(text, "NFKD")
+    if any(word in plain for word in EXAM_WORDS) or ENGLISH_EXAM_WORDS.search(plain):
+        return "exams"
+    return "announcements"
 
 
 def short_title(text: str) -> str | None:
@@ -80,10 +103,10 @@ def short_title(text: str) -> str | None:
     return line or None
 
 
-def read_posts(api: ClassroomApi, course_id: str) -> tuple[list[Post], int]:
-    """The course's posts for the whole class, and the number of posts for chosen students only."""
+def read_posts(api: ClassroomApi, course_id: str) -> tuple[list[Post], Counter[str]]:
+    """The course's posts for the whole class, and the number of posts left out by reason."""
     posts: dict[tuple[str, str], Post] = {}
-    individual = 0
+    left_out: Counter[str] = Counter()
     for post_type in POST_TYPES:
         body = "text" if post_type.kind == "announcement" else "title"
         params = {
@@ -97,14 +120,17 @@ def read_posts(api: ClassroomApi, course_id: str) -> tuple[list[Post], int]:
             if item.get("state") != "PUBLISHED":
                 continue
             if item.get("assigneeMode") not in WHOLE_CLASS:
-                individual += 1
+                left_out["for_chosen_students"] += 1
                 continue
             text, link = text_of(item, body) or "", text_of(item, "alternateLink") or ""
+            if post_type.kind == "announcement" and ATTENDANCE.match(_plain(text, "NFKD")):
+                left_out["attendance_lists"] += 1  # It names children to every family of the class.
+                continue
             posts[post_type.kind, post_id] = Post(
                 post_type.kind, post_id, topic_of(post_type.kind, text), short_title(text),
                 link if link.startswith(POST_LINK) else None, created, parse_time(item.get("updateTime")),
             )
-    return list(posts.values()), individual
+    return list(posts.values()), left_out
 
 
 @dataclass
@@ -136,8 +162,8 @@ class PostSync:
         stats = RequestStats()
         linked = self.linked_classes()
         topics: Counter[str] = Counter()
+        left_out: Counter[str] = Counter()
         unread: dict[int, str] = {}
-        individual = 0
         with open_accounts(
             numbers, self.access_token, stats, transport=self.transport, sleep=self.sleep, clock=self.clock,
             fields=COURSE_FIELDS,
@@ -160,7 +186,7 @@ class PostSync:
                 except ReadFailed as error:
                     unread.update(dict.fromkeys(class_ids, error.reason))
                     continue
-                individual += skipped
+                left_out.update(skipped)
                 for class_id in class_ids:
                     if self.store(class_id, key, read_at, posts):
                         topics.update(post.topic for post in posts)
@@ -181,7 +207,9 @@ class PostSync:
                 "unread_by_reason": dict(sorted(Counter(unread.values()).items())),
             },
             "courses": {"unlinked": len(readers.keys() - {courses[key] for key in linked if key in courses})},
-            "posts": {"homework": topics["homework"], "lessons": topics["lessons"], "for_chosen_students": individual},
+            "posts": {
+                **{topic: topics[topic] for topic in TOPICS}, **{reason: left_out[reason] for reason in LEFT_OUT},
+            },
             "seconds": round(self.clock() - started, 2),
             "requests": stats.counts(),
         }
@@ -236,8 +264,10 @@ def report_lines(status: str, counts: dict[str, Any]) -> list[str]:
         *account_lines(counts["accounts"]),
         f"Linked classes: {classes['read']} read, {classes['unread']} not read{reasons}",
         f"Active courses without a class link, not read: {counts['courses']['unlinked']}",
-        f"Stored posts: {posts['homework']} homework, {posts['lessons']} lessons",
+        f"Stored posts: {posts['homework']} homework, {posts['lessons']} lessons,"
+        f" {posts['exams']} announcements about exams, {posts['announcements']} other announcements",
         f"Posts for chosen students only, not stored: {posts['for_chosen_students']}",
+        f"Attendance lists, not stored: {posts['attendance_lists']}",
         f"Duration: {counts['seconds']} s",
         request_line(counts["requests"]),
     ]

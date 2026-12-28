@@ -7,7 +7,9 @@ from app.homework import AMMAN
 from app.models import ClassInvite, ClassPost, SyncRun, UserSession
 from app.posts import last_due_read
 from app.sync import run_sync
+from test_classes import row
 from test_families import LINA, MAYA, OMAR, STUDENTS
+from test_names import arabic
 from test_sync import PostCase, post
 
 MONDAY = datetime(2027, 3, 1, 12, tzinfo=AMMAN)
@@ -88,6 +90,41 @@ class StoredAnswerTests(PostCase):
         ])
         self.assertEqual(self.titles(topic="lessons"), ["Fractions"])
         self.assertEqual(self.titles(child=self.omar), ["Seventh grade"])
+
+    def test_every_answer_lists_the_announcements_apart_from_its_own_topic(self):
+        for class_id, title, topic in (
+            (self.science, "Science exam", "exams"), (self.math, "Math exam", "exams"),
+            (self.math, "Sports course", "announcements"), (self.math, "Exercises", "homework"),
+            (self.ids["Math", "7"], "Another section", "exams"),
+        ):
+            self.store(class_id, title, at(1, 9), topic)
+        self.store(self.math, "Earlier exam", at(1, 9) - timedelta(days=2), "exams")
+        for read_at, statuses in ((at(1, 8, 31), ("found", "empty")), (None, ("found", "unverified"))):
+            self.read(read_at)
+            for topic, status, titles in zip(("homework", "lessons"), statuses, (["Exercises"], []), strict=True):
+                with self.subTest(read_at=read_at, topic=topic):
+                    answer = self.ask(topic)
+                    self.assertEqual((answer["status"], [item["title"] for item in answer["assignments"]]),
+                                     (status, titles))
+                    self.assertEqual(answer["exams"], [
+                        {"subject": subject, "title": title, "source_link": f"https://classroom.google.com/{title}",
+                         "published_on": "2027-03-01"}
+                        for subject, title in (("Math", "Math exam"), ("Science", "Science exam"))])
+                    self.assertEqual([item["title"] for item in answer["announcements"]], ["Sports course"])
+
+    def test_a_class_for_every_subject_does_not_name_one(self):
+        for name in (f"{arabic('jmye')} {arabic('almwad')}", "All Subjects", "Everything"):
+            with self.subTest(name=ascii(name)):
+                self.save(row(5, "B", name, "fakeal1"))
+                class_id = next(item["class_id"] for item in self.client.get("/admin/classes").json()
+                                if item["subject"] == name)
+                self.store(class_id, "First letter", at(1, 9), "lessons")
+                self.read(at(1, 8, 31), class_id)
+                answer = self.ask("lessons")
+                self.assertEqual([(item["subject"], item["title"]) for item in answer["assignments"]],
+                                 [("Everything" if name == "Everything" else None, "First letter")])
+                self.read(None, class_id)
+                self.assertEqual(self.ask("lessons")["unverified_subjects"], [name])
 
     def test_the_summary_period_decides_which_posts_appear(self):
         start = at(1, 18) - timedelta(days=1)

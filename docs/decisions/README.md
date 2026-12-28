@@ -629,6 +629,11 @@ The read of every class was tried in the same way. One invented child in each of
 every answer reachable from one account, and the clock of the local server stood on a day of the term
 with many posts.
 
+The rules for days, weeks, and the archive were tried in the same way, with the clock on a Friday. The
+answers were compared with a second count, which reads the stored rows and shares no code with the
+program. A check with the program's own date functions was rejected, because it would repeat their
+mistakes.
+
 ## When an answer counts as checked
 
 A parent must be able to tell "no homework" from "nobody looked". A subject counts as checked only

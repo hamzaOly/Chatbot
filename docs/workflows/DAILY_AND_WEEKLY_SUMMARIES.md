@@ -59,4 +59,4 @@ The archive is a page for the administrator only. It shows the stored posts of a
 | A subject that was not read after the week | The page names it, because some of its posts may be missing. |
 | A term that has not started or has ended | The archive is empty. |
 
-**State:** all the rules on this page are implemented. Part 4 of [milestone 4.4](../implementation/PHASE_4_PLAN.md#milestones) checks them with real posts.
+**State:** all the rules on this page are implemented. In [milestone 4.4](../implementation/PHASE_4_PLAN.md#milestones) they were checked with the school's real posts, and the rules for holidays with these posts and invented days off (V-62).

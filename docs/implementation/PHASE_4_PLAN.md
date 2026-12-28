@@ -2,7 +2,7 @@
 
 [Delivery plan](DELIVERY_PLAN.md) · [Phase 3 plan](PHASE_3_PLAN.md) · [Google integrations](../architecture/GOOGLE_INTEGRATIONS.md) · [Summary rules](../workflows/DAILY_AND_WEEKLY_SUMMARIES.md)
 
-**Status:** The owner approved starting this phase on 2026-12-27. Milestone 4.1 is implemented. Milestone 4.2 was completed on 2026-12-28 with the real posts of three sections, and then of every class with a complete link. Both trials changed the rules, and their posts were deleted afterwards. The first three parts of milestone 4.4, the holidays, the week's summary, and the administrator's archive, are implemented. Its fourth part, a trial with real posts, and milestone 4.3 are planned, and each needs its own approval.
+**Status:** The owner approved starting this phase on 2026-12-27. Milestone 4.1 is implemented. Milestone 4.2 was completed on 2026-12-28 with the real posts of three sections, and then of every class with a complete link. Both trials changed the rules, and their posts were deleted afterwards. Milestone 4.4 was completed on the same day: the holidays, the week's summary, the administrator's archive, and a trial of all three with the real posts. Milestone 4.3 is planned, and needs hosting and its own approval.
 
 ## Goal
 
@@ -54,7 +54,7 @@ Posts are stored as readable text, because they are published to a whole class. 
 | 4.1 Stored posts and answers | Read, sort, and store posts. Answer lessons and homework by subject from the database. Show the last read in the dashboard. | Implemented |
 | 4.2 First read of real classes | Store real posts and compare them with Classroom. | Done with the 273 classes that have a complete link |
 | 4.3 Scheduled reads | Run the read at the three approved times and report a failure. | Hosting |
-| 4.4 Weekly summary, holidays, and archive | Answer questions on days without school with the week's summary, and give the administrator an archive. | Parts 1 to 3 are implemented. Part 4 follows |
+| 4.4 Weekly summary, holidays, and archive | Answer questions on days without school with the week's summary, and give the administrator an archive. | Done |
 
 **Result of 4.1:** on 2026-12-27 the read was implemented in `app/sync.py` and the answers in `app/posts.py`. Migration `0005` is applied to `al_safwa_dev`, which kept its existing records. The synthetic lessons were removed from the local app. A trial command reads invented classes from a JSON file through the same code, without contacting Google. 205 API tests and 50 client tests pass (V-40, V-41). Nothing was installed. The owner then stored the invented posts with the trial command and asked about them in the chat, and it worked (V-42).
 
@@ -81,6 +81,8 @@ The owner approved correcting all three. The classes were read again with the ne
 
 **Result of part 3:** on the same day `app/archive.py` and the page `Archive.tsx` were added. The archive lists posts with the same code as the chat, so a week looks the same in both. 264 API tests and 82 client tests pass (V-60). Nothing was installed, and no migration was needed. The owner tried it on a temporary copy of the invented data with five weeks of posts, and it worked (V-61). The copy was deleted afterwards.
 
+**Result of part 4:** on the same day the 273 classes were read into a third temporary database. The archive and the chat were compared with a separate count of the stored posts, and they matched for every section, every week, and every day of the term (V-62). One problem appeared: a long web address in an announcement made one in ten archive pages wider than a phone's screen. One style line corrects it (V-63). The owner tried the archive and the chat as if the day were Friday 4 December, after the last week with the usual number of lessons and homework, and approved the result and the correction (V-64). The temporary database was deleted.
+
 ## Known Limits
 
 - An announcement that mentions homework appears only as homework, even if it also describes the lesson or names an exam.
@@ -91,6 +93,7 @@ The owner approved correcting all three. The classes were read again with the ne
 - Two assignments or materials with the same title are both shown, because each has its own link. In the full read, teachers published such posts for one subject on one day 157 times.
 - Homework that is published as a material is recognized only by the words of its title.
 - Families see only the current day and the current week. A question about another day or an earlier week gets an explanation.
+- A week's answer can be long. On the Fridays of this term it had 18 lines on average for homework and 19 for lessons, with the announcements, and at most 46.
 - The archive shows what is stored now. A post that was deleted in Classroom, or a class that is no longer in the class links file, is also missing from the earlier weeks.
 - The last step of the guided enrollment still offers today's lessons. The acceptance criteria also name the week's summary, which is now available.
 - School on a Friday or Saturday cannot be entered. Posts from such a day appear in the next school day's answer.
@@ -101,7 +104,7 @@ The owner approved correcting all three. The classes were read again with the ne
 
 - 24 of the 297 rows in the class links file are incomplete or repeated, so their classes were not read (V-47, V-53). The owner completes them, and adds each teacher's name and email in the same review. The seven kindergarten classes need the subject "All subjects", which only the trial's copy had.
 - The import accepts only sections that have students in the current list, so the real student list comes first.
-- The published privacy policy says that Classroom content is stored on the school's server. Development runs on the owner's computer. The owner accepted both trials there, because their posts were deleted afterwards. Keeping real posts needs the hosting.
+- The published privacy policy says that Classroom content is stored on the school's server. Development runs on the owner's computer. The owner accepted the trials there, because their posts were deleted afterwards. Keeping real posts needs the hosting.
 
 ## Tests
 

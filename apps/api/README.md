@@ -15,7 +15,7 @@ This folder holds the FastAPI backend and the phase one feasibility tools. Every
 | [app/sync_demo.py](app/sync_demo.py) | Runs the same read on invented classes from a JSON file, without contacting Google. |
 | [app/homework_demo.py](app/homework_demo.py) | Opt-in local app with three synthetic homework scenarios. |
 | [app/homework_demo.html](app/homework_demo.html) | Demo page that fetches and displays the homework answer. |
-| [app/client_demo.py](app/client_demo.py) | Opt-in local app that serves the built [web client](../client/README.md) with real sign-in, families, and stored posts. |
+| [app/client_demo.py](app/client_demo.py) | Opt-in local app that serves the built [web client](../client/README.md) with real sign-in, families, and stored posts. It tells browsers to ask for a newer page on every visit. |
 | [app/db.py](app/db.py) | Creates the database engine from `DATABASE_URL` and hides bound values from logs. |
 | [app/models.py](app/models.py) | Defines the reader, sync, user, session, nonce, audit, term, section, student, family, class, enrollment, post, and message tables. |
 | [app/crypto.py](app/crypto.py) | Encrypts OAuth secrets before storage and creates the owner-only key file. |

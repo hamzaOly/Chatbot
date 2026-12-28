@@ -63,7 +63,7 @@ Posts are stored as readable text, because they are published to a whole class. 
 - An announcement that was published in several subjects of a section appears once for each of them.
 - Nothing is read between Friday 08:30 and Sunday 14:30. Questions on Saturday, and on Sunday before the first read, are therefore answered with "could not be checked". Milestone 4.4 replaces this with the weekly summary. Posts published on a Friday or Saturday also appear in no answer of a school day. In the trial these were 5 of the 23 posts from the last two weeks.
 - Until 4.3, someone has to run the command. Answers turn into "could not be checked" 30 minutes after a missed read time.
-- After an update of the site, a page that is already open keeps the old version until it is reloaded. The server also sends the page without a caching rule, so a browser may reuse an older copy for a while. This is corrected before the site is hosted (U-20).
+- After an update of the site, an open page offers the new version, but changes only when the reader presses the button. That clears the answers on the screen (V-51).
 
 ## Before Reading Every Class
 

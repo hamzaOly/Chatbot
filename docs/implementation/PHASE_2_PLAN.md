@@ -257,7 +257,7 @@ Using a local sign-in page that is served only when switched on, like the homewo
 - The unverified app warning may worry the people approving the reader accounts. Only those four accounts see it, not parents.
 - If Google later requires verification for these scopes, the fallback is the verification process. Restricted Drive scopes would need a heavier security assessment.
 - Losing `READER_TOKEN_KEY` or `ADMIN_SETUP_KEY` means relinking the accounts. That costs time but exposes no data.
-- Hosting is still open. The production redirect URI, cookie domain, and secret store wait for that decision.
+- Hosting is still open. The production redirect URI, cookie domain, and secret store wait for that decision. The hosting also has to follow the [rules for updating the site](../decisions/README.md#an-open-page-offers-a-newer-version).
 
 ## Out of Scope
 

@@ -678,3 +678,18 @@ returns only the place, the type, and the reason of each problem.
 Each open view adds a step to the browser's history, so Back closes that view instead of leaving
 the site. A routing library was rejected, because the page has few views, and none of them needs an
 address of its own.
+
+## An open page offers a newer version
+
+A page that stays open keeps the code that it started with. It now asks for the site's page every
+minute, and when it is shown again. A build gives changed files new names, so the page compares
+these names with its own. When they differ, it offers the new version with a button. A separate
+version number was rejected, because the build and the server would have to keep it correct.
+Reloading without asking was rejected, because that clears the answers on the screen. The button
+asks first when a message was written and not sent.
+
+The server sends the page with `Cache-Control: no-cache`, so a browser asks before it uses its
+stored copy. Without this rule, Chrome opened the old version again after an update (V-51). The
+other files need no rule, because their names change. A service worker was rejected, because it
+would add a second store that can be out of date. The hosting has to keep this rule, and has to
+publish the new files before the page that names them.

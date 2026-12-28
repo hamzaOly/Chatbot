@@ -25,6 +25,7 @@ const MAX_LENGTH = 2000;
 /** Unsent text by conversation. It survives moving between pages, until the session ends. */
 const drafts = new Map<string, string>();
 export const forgetDrafts = () => drafts.clear();
+export const hasUnsentText = () => [...drafts.values()].some((text) => text.trim() !== "");
 
 const newestId = (talk: Conversation | null) => talk?.messages.at(-1)?.message_id ?? 0;
 

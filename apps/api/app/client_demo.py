@@ -14,6 +14,17 @@ from .main import create_app
 CLIENT_BUILD = Path(__file__).resolve().parents[2] / "client" / "dist"
 
 
+class ClientFiles(StaticFiles):
+    """The built client. Every build gives the other files new names, so only the page can be out of date."""
+
+    def file_response(self, full_path, stat_result, scope, status_code=200) -> Response:
+        response = super().file_response(full_path, stat_result, scope, status_code)
+        if Path(full_path).name == "index.html":
+            # A stored copy may name files that no longer exist, so the browser asks before it uses one.
+            response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
 def create_client_demo(auth: Auth, families: Families, build: Path = CLIENT_BUILD) -> FastAPI:
     if not (build / "index.html").is_file():
         raise RuntimeError("The web client is not built. Run npm run build in apps/client first.")
@@ -33,7 +44,7 @@ def create_client_demo(auth: Auth, families: Families, build: Path = CLIENT_BUIL
         return {"google_client_id": auth.client_id}
 
     # Mounted last, so API routes take precedence over files.
-    app.mount("/", StaticFiles(directory=build, html=True), name="client")
+    app.mount("/", ClientFiles(directory=build, html=True), name="client")
     return app
 
 

@@ -9,6 +9,7 @@ import { savedLanguage, saveLanguage, translate, type TextKey } from "./i18n";
 import { forgetDrafts, TeacherMessages } from "./Messages";
 import { useRefresh } from "./refresh";
 import { SignIn } from "./SignIn";
+import { UpdateBar } from "./Update";
 
 type View =
   | { name: "loading" }
@@ -136,6 +137,7 @@ export function App() {
           {signedIn && <button onClick={() => void signOut()}>{t("signOut")}</button>}
         </div>
       </header>
+      <UpdateBar t={t} />
       {pages.length > 1 && (
         <nav className="pages" aria-label={t("pagesLabel")}>
           {pages.map((name) => (

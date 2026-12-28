@@ -11,6 +11,7 @@ The React app for parents, teachers, and the administrator. Arabic is the defaul
 | [src/Messages.tsx](src/Messages.tsx) | Messages with teachers: a child's teachers, the teacher's list of conversations, and one conversation. |
 | [src/ChildPicker.tsx](src/ChildPicker.tsx) | Chooses a child and shows how many new messages are about each one. |
 | [src/refresh.ts](src/refresh.ts) | Asks the server again while the page is visible, and lets the phone's Back button close one view. |
+| [src/Update.tsx](src/Update.tsx) | Offers a newer version of the site to a page that is already open. |
 | [src/Invitation.tsx](src/Invitation.tsx) | The family invitation: type a child's full name and see who is confirmed. |
 | [src/Admin.tsx](src/Admin.tsx), [src/adminApi.ts](src/adminApi.ts) | The administrator's dashboard: term, student list, siblings by father's name, families, class links, the last read of posts, and account deletion. |
 | [src/AdminMessages.tsx](src/AdminMessages.tsx) | The dashboard's conversations with their waiting times, and the classes that families cannot write to. |
@@ -20,11 +21,13 @@ The React app for parents, teachers, and the administrator. Arabic is the defaul
 | [src/google.ts](src/google.ts) | Loads Google Identity Services. |
 | [src/i18n.ts](src/i18n.ts) | Language choice, text lookup, and dates. |
 | [src/locales/](src/locales/) | Interface text and recognized words. `ar.json` is the only repository file that contains Arabic. |
-| [src/App.test.tsx](src/App.test.tsx), [src/Invitation.test.tsx](src/Invitation.test.tsx), [src/Enrollment.test.tsx](src/Enrollment.test.tsx), [src/Messages.test.tsx](src/Messages.test.tsx), [src/Admin.test.tsx](src/Admin.test.tsx) | Tests with simulated server and Google replies. |
+| [src/App.test.tsx](src/App.test.tsx), [src/Invitation.test.tsx](src/Invitation.test.tsx), [src/Enrollment.test.tsx](src/Enrollment.test.tsx), [src/Messages.test.tsx](src/Messages.test.tsx), [src/Admin.test.tsx](src/Admin.test.tsx), [src/Update.test.tsx](src/Update.test.tsx) | Tests with simulated server and Google replies. |
 
 The chat answers two questions: what a child studied, and what the homework is. It has no language model. Keyword rules read typed text inside the browser, and the text is never sent to the server. A child is found by full name or first name, and a name alone selects the child and asks for the topic. Answers are built from the posts, status, and dates that the server returns. They list posts by subject, name the subjects that could not be checked, and show the time of the last update. Exams and teachers' announcements follow under their own headings, whichever question was asked.
 
 A parent opens the messages with a button, or by typing that they want to write to the teacher. Unlike questions, messages go to the server and are kept. An open conversation asks for new messages every 15 seconds, and lists and counts are renewed every 30 seconds. Text that was not sent stays in memory until the session ends.
+
+An open page checks for a newer version of the site every minute, and when it is shown again. It then shows a bar with a button that reloads the page. The reload clears the answers in the chat, and the button asks first if a message was not sent.
 
 ## Build and Test
 
@@ -51,4 +54,4 @@ SIGNIN_CLIENT_ID="$(cat ~/.config/al-safwa/signin-client-id)" \
   --host 127.0.0.1 --port 8000 --no-access-log
 ```
 
-Open <http://localhost:8000/>, because Google accepts only the listed origin. The local app redirects `127.0.0.1` there. An administrator account opens on the dashboard and can switch to the chat.
+Open <http://localhost:8000/>, because Google accepts only the listed origin. The local app redirects `127.0.0.1` there. An administrator account opens on the dashboard and can switch to the chat. After another build, the server needs no restart, and an open page offers the new version within a minute.

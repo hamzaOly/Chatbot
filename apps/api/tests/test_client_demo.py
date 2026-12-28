@@ -66,6 +66,19 @@ class ClientDemoTests(MigratedDatabaseCase):
         self.assertIn("fake build", self.client.get("/").text)
         self.assertEqual(self.client.get("/client-config").json(), {"google_client_id": "fake-client-id"})
 
+    def test_browsers_ask_for_a_newer_page_before_they_use_their_copy(self):
+        page = self.client.get("/")
+        self.assertEqual(page.headers["cache-control"], "no-cache")
+        stored = {"If-None-Match": page.headers["etag"]}
+        unchanged = self.client.get("/", headers=stored)
+        self.assertEqual((unchanged.status_code, unchanged.headers["cache-control"]), (304, "no-cache"))
+
+        (self.build / "index.html").write_text("<title>newer fake build</title>", encoding="utf-8")
+        (self.build / "assets").mkdir()
+        (self.build / "assets" / "index-new.js").write_text("fake", encoding="utf-8")
+        self.assertIn("newer fake build", self.client.get("/", headers=stored).text)
+        self.assertNotIn("cache-control", self.client.get("/assets/index-new.js").headers)
+
     def test_the_numeric_local_address_redirects_to_the_one_google_accepts(self):
         reply = self.client.get("http://127.0.0.1:8000/", follow_redirects=False)
         self.assertEqual((reply.status_code, reply.headers["location"]), (307, "http://localhost:8000/"))

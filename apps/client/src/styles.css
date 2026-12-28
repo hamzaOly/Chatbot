@@ -25,6 +25,7 @@ header { display: flex; flex-wrap: wrap; align-items: center; justify-content: s
 .count { display: inline-block; min-width: 1.6rem; padding: 0 .4rem; border-radius: 1rem; background: #a63a00; color: white; font-size: .85rem; font-weight: 600; text-align: center; }
 .spoken { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .notice { margin: .75rem 1rem; padding: .6rem .9rem; border-radius: .6rem; background: #fbe9d0; color: #5e3700; }
+.update { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin-block: .5rem; padding-block: .3rem; }
 
 .welcome { margin: auto; padding: 1.5rem; max-width: 32rem; text-align: center; display: grid; gap: 1rem; justify-items: center; }
 .welcome h1 { margin: 0; font-size: clamp(1.6rem, 6vw, 2.3rem); line-height: 1.35; }

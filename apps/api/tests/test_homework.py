@@ -1,10 +1,10 @@
 import unittest
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
 from unittest.mock import Mock, patch
 
 from fastapi.testclient import TestClient
 
-from app.homework import AMMAN, HomeworkAnswers, HomeworkAssignment, HomeworkReadError
+from app.homework import AMMAN, HomeworkAnswers, HomeworkAssignment, HomeworkReadError, is_school_day, summary_window
 from app.main import create_app
 
 
@@ -22,6 +22,50 @@ LISTED = {"title": ASSIGNMENT.title, "source_link": ASSIGNMENT.source_link, "pub
 OTHER_SECTION = HomeworkAssignment(
     "section-b", "Practice decimals", "https://example.invalid/homework/decimals", MONDAY
 )
+
+
+def march(day, hour=0, minute=0):
+    """A time in March 2027, which starts on a Monday."""
+    return datetime(2027, 3, day, hour, minute, tzinfo=AMMAN)
+
+
+def holidays(*days):
+    return {date(2027, 3, day) for day in days}
+
+
+class SummaryWindowTests(unittest.TestCase):
+    def test_a_summary_starts_where_the_last_school_day_closed(self):
+        monday, thursday = (1, march(1) - timedelta(hours=6), march(1, 18)), (4, march(3, 18), march(5))
+        friday, saturday, sunday = (5, march(5), march(6)), (6, march(5), march(7)), (7, march(5), march(7, 18))
+        for days_off, cases in (
+            ((), ((march(1, 9), monday), (march(2, 8, 59), monday), (march(2, 9), (2, march(1, 18), march(2, 18))),
+                  (march(4, 23, 59), thursday), (march(5, 8, 59), thursday), (march(5, 9), friday),
+                  (march(6, 8, 59), friday), (march(6, 9), saturday), (march(7, 8, 59), saturday),
+                  (march(7, 9), sunday), (march(8, 9), (8, march(7, 18), march(8, 18))))),
+            # One day in the middle of the week.
+            ((2,), ((march(1, 19), (1, monday[1], march(2))), (march(2, 9), (2, march(2), march(3))),
+                    (march(3, 8, 59), (2, march(2), march(3))), (march(3, 9), (3, march(2), march(3, 18))),
+                    (march(4, 9), thursday))),
+            # The end of one week and the start of the next one.
+            ((4, 7, 8), ((march(3, 20), (3, march(2, 18), march(4))), (march(4, 9), (4, march(4), march(5))),
+                         (march(6, 9), (6, march(4), march(7))), (march(8, 9), (8, march(4), march(9))),
+                         (march(9, 9), (9, march(4), march(9, 18))))),
+        ):
+            for now, (day, start, end) in cases:
+                with self.subTest(now=now, days_off=days_off):
+                    self.assertEqual(summary_window(now, holidays(*days_off)), (date(2027, 3, day), start, end))
+
+    def test_every_moment_belongs_to_one_school_day(self):
+        for days_off in ((), (1,), (3,), (4,), (7,), (2, 3), (4, 7), (1, 2, 3, 4), (3, 4, 5, 6, 7, 8), (9, 11, 14)):
+            with self.subTest(days_off=days_off):
+                off = holidays(*days_off)
+                windows = [summary_window(march(day, 12), off) for day in range(1, 32)
+                           if is_school_day(date(2027, 3, day), off)]
+                self.assertGreater(len(windows), 15)
+                for (day, start, end), (_, next_start, _) in zip(windows, windows[1:], strict=False):
+                    self.assertLess(start, march(day.day))
+                    self.assertGreaterEqual(end, march(day.day, 18))
+                    self.assertEqual(end, next_start)
 
 
 class HomeworkAnswerTests(unittest.TestCase):

@@ -14,6 +14,7 @@
 | Conversation | The messages between a family and the teacher of one child's subject. It continues when the teacher changes and is deleted with the student list. |
 | Classroom course and post | A course is a subject space for a section. A post is published coursework, material, or an announcement with its own identity, time, and link. |
 | Invitation and approval | An invitation permits acceptance of a specific registration or relationship, such as a staff invitation. |
+| School day and holiday | A school day is a day from Sunday to Thursday that is not in a holiday. The administrator enters the holidays of a term, each with a name, a first day, and a last day. |
 | Daily and weekly summary | Section-wide material for a day or week with source references. The administrator can access the historical weekly archive. |
 | Document and passage | An approved Drive file and a searchable excerpt linked to its source. |
 | Question statistic | A generalized representation of a recurring question or an unusual question with no source. It excludes personal information. |

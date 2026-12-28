@@ -39,8 +39,8 @@ POST_NAMES = {"id", "state", "assigneeMode", "alternateLink", "creationTime", "u
 
 
 def demo_time(now: datetime) -> datetime:
-    """The latest moment that belongs to the summary shown now."""
-    _, _, end = summary_window(now)
+    """A moment that belongs to the summary shown now, whether or not the days around it are holidays."""
+    _, _, end = summary_window(now, frozenset())
     return min(now, end - timedelta(minutes=1))
 
 
@@ -61,7 +61,7 @@ def load_courses(path: Path, now: datetime) -> list[dict[str, Any]]:
         if unknown := sorted(item.keys() - allowed):
             raise SyncError(f"Course {number} has an unknown name: {', '.join(unknown)}.")
 
-    day, _, _ = summary_window(now)
+    day, _, _ = summary_window(now, frozenset())
     published = demo_time(now).isoformat()
     loaded = []
     for number, course in enumerate(courses, start=1):

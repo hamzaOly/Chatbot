@@ -2,7 +2,7 @@
 
 [Delivery plan](DELIVERY_PLAN.md) · [Phase 3 plan](PHASE_3_PLAN.md) · [Google integrations](../architecture/GOOGLE_INTEGRATIONS.md) · [Summary rules](../workflows/DAILY_AND_WEEKLY_SUMMARIES.md)
 
-**Status:** The owner approved starting this phase on 2026-12-27. Milestone 4.1 is implemented. Milestone 4.2 was completed on 2026-12-28 with the real posts of three sections, and then of every class with a complete link. Both trials changed the rules, and their posts were deleted afterwards. The other milestones are planned, and each needs its own approval.
+**Status:** The owner approved starting this phase on 2026-12-27. Milestone 4.1 is implemented. Milestone 4.2 was completed on 2026-12-28 with the real posts of three sections, and then of every class with a complete link. Both trials changed the rules, and their posts were deleted afterwards. The first part of milestone 4.4, the school days and holidays, is implemented. Its second part, the week's summary, is approved and comes next. The other parts and milestone 4.3 are planned, and each needs its own approval.
 
 ## Goal
 
@@ -25,7 +25,8 @@ The program reads the lessons, homework, and announcements of every linked class
 | Posts for chosen students | Not stored, because every family of the section would see them. |
 | Publication time | The time Google says the post was created. If the post is older than the previous read, and that read did not find it, it was still a draft. Its last update time is then used. Later edits do not change the stored time. |
 | A class that cannot be read | It keeps its stored posts. Answers name its subject as not checked. |
-| Checked subjects | A subject is checked only if it was read after the latest scheduled read, with 30 minutes of grace, and after the start of the summary's period. |
+| Checked subjects | A subject is checked only if it was read after the latest scheduled read, with 30 minutes of grace. |
+| Days and holidays | The [summary rules](../workflows/DAILY_AND_WEEKLY_SUMMARIES.md) decide which posts belong to a day. The administrator enters the holidays in the dashboard. |
 | End of the term | The retention command deletes the posts of a term that has ended or was replaced. |
 
 ## Data
@@ -40,6 +41,8 @@ Migration `0005` adds the following.
 
 Migration `0007` adds the topics for exams and announcements, and moves the stored announcements out of the lessons. The next read finds the ones about exams, because only a read sees the full text. It is applied to `al_safwa_dev`, which kept its existing records.
 
+Migration `0008` adds the `holiday` table: the term, a name, and the first and last day. It is deleted with its term. It is applied to `al_safwa_dev`, which kept its existing records.
+
 A repeated announcement is stored once for each class, and the answer brings the copies together. This needed no migration.
 
 Posts are stored as readable text, because they are published to a whole class. Class links stay encrypted.
@@ -51,7 +54,7 @@ Posts are stored as readable text, because they are published to a whole class. 
 | 4.1 Stored posts and answers | Read, sort, and store posts. Answer lessons and homework by subject from the database. Show the last read in the dashboard. | Implemented |
 | 4.2 First read of real classes | Store real posts and compare them with Classroom. | Done with the 273 classes that have a complete link |
 | 4.3 Scheduled reads | Run the read at the three approved times and report a failure. | Hosting |
-| 4.4 Weekly summary, holidays, and archive | Answer weekend questions with the week's summary, and keep the administrator's archive. | The owner's rule for holidays and for posts on Friday and Saturday |
+| 4.4 Weekly summary, holidays, and archive | Answer questions on days without school with the week's summary, and give the administrator an archive. | Part 1 is implemented. Parts 2 to 4 follow |
 
 **Result of 4.1:** on 2026-12-27 the read was implemented in `app/sync.py` and the answers in `app/posts.py`. Migration `0005` is applied to `al_safwa_dev`, which kept its existing records. The synthetic lessons were removed from the local app. A trial command reads invented classes from a JSON file through the same code, without contacting Google. 205 API tests and 50 client tests pass (V-40, V-41). Nothing was installed. The owner then stored the invented posts with the trial command and asked about them in the chat, and it worked (V-42).
 
@@ -65,6 +68,15 @@ Posts are stored as readable text, because they are published to a whole class. 
 
 The owner approved correcting all three. The classes were read again with the new rules, and the longest school day of a section went from 31 lines to 17. The owner approved the result, and the temporary database was deleted (V-54, V-55).
 
+**Plan of 4.4:** on 2026-12-28 the owner approved the rules and this order.
+
+1. School days and holidays, with a section in the dashboard.
+2. The week's summary in the chat, and a button for it under the answer of a school day.
+3. The administrator's archive.
+4. A trial with the real posts on a temporary database. It needs its own approval.
+
+**Result of part 1:** the day rules are in `app/homework.py`, the holidays in `app/student_list.py`, and their section in `Admin.tsx`. The three approved read times now apply every day, so a class needs a recent read on days off too. 246 API tests and 73 client tests pass (V-56). The owner added a holiday in the dashboard on the same day (V-57).
+
 ## Known Limits
 
 - An announcement that mentions homework appears only as homework, even if it also describes the lesson or names an exam.
@@ -74,7 +86,8 @@ The owner approved correcting all three. The classes were read again with the ne
 - Versions of one announcement can differ after the 200 characters that are stored. Only one of them is then shown. The full read had four such announcements, and their versions differed in a few words or one paragraph.
 - Two assignments or materials with the same title are both shown, because each has its own link. In the full read, teachers published such posts for one subject on one day 157 times.
 - Homework that is published as a material is recognized only by the words of its title.
-- Nothing is read between Friday 08:30 and Sunday 14:30. Questions on Saturday, and on Sunday before the first read, are therefore answered with "could not be checked". Milestone 4.4 replaces this with the weekly summary. Posts published on a Friday or Saturday also appear in no answer of a school day. In the full read these were 1,127 of 15,322 posts.
+- On Friday from 09:00, on Saturday, and on a holiday, an answer shows only what was published since the last school day. Part 2 of milestone 4.4 replaces this with the week's summary.
+- School on a Friday or Saturday cannot be entered. Posts from such a day appear in the next school day's answer.
 - Until 4.3, someone has to run the command. Answers turn into "could not be checked" 30 minutes after a missed read time.
 - After an update of the site, an open page offers the new version, but changes only when the reader presses the button. That clears the answers on the screen (V-51).
 
@@ -93,6 +106,7 @@ The owner approved correcting all three. The classes were read again with the ne
 - A failed class keeps its posts and is never answered as "no homework". The other classes are updated.
 - A class link that changes during a read, or an older read that finishes late, does not store wrong posts.
 - The section, the summary period, and the family's access decide what an answer shows.
+- Every moment belongs to the summary of one school day, for different holidays around and inside a week. Only the holidays of the current term count.
 
 ## Out of Scope
 

@@ -9,7 +9,7 @@ This folder holds the FastAPI backend and the phase one feasibility tools. Every
 | [app/classroom_probe.py](app/classroom_probe.py) | Reuses the reader to check one course per school account and report counts locally. |
 | [app/classroom_inventory.py](app/classroom_inventory.py) | Exports a local CSV of visible courses across up to four accounts for mapping review. |
 | [app/drive_probe.py](app/drive_probe.py) | Reads text from a Google Doc or text-based PDF in one approved Drive folder. |
-| [app/homework.py](app/homework.py) | Defines the summary period and the reply format, and builds the first demo's answers. |
+| [app/homework.py](app/homework.py) | Defines the school days, the summary period, and the reply format, and builds the first demo's answers. |
 | [app/posts.py](app/posts.py) | Answers homework and lesson questions from the stored posts, and knows which classes missed their latest read. |
 | [app/sync.py](app/sync.py) | Reads the published posts of the linked classes from Classroom and stores them. |
 | [app/sync_demo.py](app/sync_demo.py) | Runs the same read on invented classes from a JSON file, without contacting Google. |
@@ -17,9 +17,9 @@ This folder holds the FastAPI backend and the phase one feasibility tools. Every
 | [app/homework_demo.html](app/homework_demo.html) | Demo page that fetches and displays the homework answer. |
 | [app/client_demo.py](app/client_demo.py) | Opt-in local app that serves the built [web client](../client/README.md) with real sign-in, families, and stored posts. It tells browsers to ask for a newer page on every visit. |
 | [app/db.py](app/db.py) | Creates the database engine from `DATABASE_URL` and hides bound values from logs. |
-| [app/models.py](app/models.py) | Defines the reader, sync, user, session, nonce, audit, term, section, student, family, class, enrollment, post, and message tables. |
+| [app/models.py](app/models.py) | Defines the reader, sync, user, session, nonce, audit, term, holiday, section, student, family, class, enrollment, post, and message tables. |
 | [app/crypto.py](app/crypto.py) | Encrypts OAuth secrets before storage and creates the owner-only key file. |
-| [alembic/](alembic/) | Database migrations. [0001_reader_accounts.py](alembic/versions/0001_reader_accounts.py) creates the reader, OAuth state, and sync tables. [0002_sign_in_and_sessions.py](alembic/versions/0002_sign_in_and_sessions.py) creates the user, session, sign-in nonce, and audit tables. [0003_students_and_families.py](alembic/versions/0003_students_and_families.py) creates the term, section, student, and family tables. [0004_class_invites_and_enrollment.py](alembic/versions/0004_class_invites_and_enrollment.py) creates the class link and enrollment tables. [0005_class_posts.py](alembic/versions/0005_class_posts.py) creates the post table. [0006_teacher_messages.py](alembic/versions/0006_teacher_messages.py) adds the teachers of classes and creates the message tables. [0007_announcement_topics.py](alembic/versions/0007_announcement_topics.py) separates announcements from the lessons. |
+| [alembic/](alembic/) | Database migrations. [0001_reader_accounts.py](alembic/versions/0001_reader_accounts.py) creates the reader, OAuth state, and sync tables. [0002_sign_in_and_sessions.py](alembic/versions/0002_sign_in_and_sessions.py) creates the user, session, sign-in nonce, and audit tables. [0003_students_and_families.py](alembic/versions/0003_students_and_families.py) creates the term, section, student, and family tables. [0004_class_invites_and_enrollment.py](alembic/versions/0004_class_invites_and_enrollment.py) creates the class link and enrollment tables. [0005_class_posts.py](alembic/versions/0005_class_posts.py) creates the post table. [0006_teacher_messages.py](alembic/versions/0006_teacher_messages.py) adds the teachers of classes and creates the message tables. [0007_announcement_topics.py](alembic/versions/0007_announcement_topics.py) separates announcements from the lessons. [0008_holidays.py](alembic/versions/0008_holidays.py) creates the holiday table. |
 | [app/google_oauth.py](app/google_oauth.py) | Reads the Web client file, builds the consent URL with PKCE, checks scopes and identity, and calls Google's token and revoke endpoints. |
 | [app/reader_accounts.py](app/reader_accounts.py) | Links each reader account once, stores its encrypted refresh token, refreshes access tokens, and serves the local admin routes. |
 | [app/classes.py](app/classes.py) | Imports class links, codes, and teachers from Excel, and keeps each family's enrollment progress. |
@@ -28,9 +28,9 @@ This folder holds the FastAPI backend and the phase one feasibility tools. Every
 | [app/sync_measure.py](app/sync_measure.py) | Measures one read-only pass over every active course of the linked accounts and stores counts only in `sync_run`. |
 | [app/auth.py](app/auth.py) | Verifies Google sign-in, issues and checks the assistant's sessions, and serves the sign-in and session administration routes. |
 | [app/names.py](app/names.py) | Unifies spelling variants of student names and of email addresses, and turns them into keyed hashes. |
-| [app/student_list.py](app/student_list.py) | Sets the current term and imports its student list from Excel, for the dashboard and a local command. |
+| [app/student_list.py](app/student_list.py) | Sets the current term and imports its student list from Excel, for the dashboard and a local command. Keeps the term's holidays for the dashboard. |
 | [app/families.py](app/families.py) | Family invitation links: the joining rules, their routes, and administration for the dashboard and a local command. |
-| [app/admin.py](app/admin.py) | Administrator routes for the term, the student list, families, class links, the last read of posts, and conversations. |
+| [app/admin.py](app/admin.py) | Administrator routes for the term, holidays, the student list, families, class links, the last read of posts, and conversations. |
 | [app/retention.py](app/retention.py) | Local command that deletes records whose retention period is over. |
 | [app/users.py](app/users.py) | Local command that lists signed-in users with masked emails and makes one the administrator. |
 | [app/signin_demo.html](app/signin_demo.html) | Opt-in local page for checking Google sign-in and session extensions. |
@@ -180,7 +180,7 @@ The administrator's openings are stored in `audit_event` as `open_conversation`,
 
 ## Read and Store Classroom Posts
 
-The chat answers from posts stored in the database, never from Google directly. The read needs migration `0007` and the [class links](#import-class-links), because a link decides the section and subject of a class. Posts of other courses are never requested. The [phase 4 plan](../../docs/implementation/PHASE_4_PLAN.md) has the rules.
+The chat answers from posts stored in the database, never from Google directly. The answers need migration `0008`. The read needs the [class links](#import-class-links), because a link decides the section and subject of a class. Posts of other courses are never requested. The [phase 4 plan](../../docs/implementation/PHASE_4_PLAN.md) has the rules.
 
 Reading the school's real posts needs the owner's approval first. Run from `apps/api`:
 
@@ -189,7 +189,7 @@ ADMIN_SETUP_KEY="$(cat ~/.config/al-safwa/admin-setup.key)" DATABASE_URL="postgr
   "$venv_dir/bin/python" -m app.sync
 ```
 
-The command prints counts only, including the posts that it does not store: posts for chosen students, attendance lists, and questions about absences. The exit code is 0 when every linked class was read, 1 when some were not, and 2 when nothing could start. A class that cannot be read keeps its stored posts. Until the read runs on a schedule, answers say that they could not be checked 30 minutes after a missed read time: 14:30 and 18:05 Sunday through Thursday, and 08:30 Monday through Friday.
+The command prints counts only, including the posts that it does not store: posts for chosen students, attendance lists, and questions about absences. The exit code is 0 when every linked class was read, 1 when some were not, and 2 when nothing could start. A class that cannot be read keeps its stored posts. Until the read runs on a schedule, answers say that they could not be checked 30 minutes after a missed read time: 08:30, 14:30, and 18:05 every day.
 
 ### Try it without Google
 
@@ -345,9 +345,9 @@ This is the first version of the answers, kept for its demo. With families, the 
 
 `GET /children/{child_id}/homework` is available when a local caller builds the app with `create_app(homework=...)` and supplies a `HomeworkAnswers` instance with synthetic data. The bearer token identifies a synthetic parent. The server resolves the selected child's section from that parent's configured grants before reading assignments. The default server leaves this route disabled.
 
-The response contains a status (`found`, `empty`, or `unverified`), a message, and an assignment list. The lists for exams and announcements stay empty here. The response labels the summary with `summary_date`. Each item includes its title, source link, and original school-local publication date (`published_on`). The synthetic source receives a section and a publication interval, with an inclusive start and exclusive end. On ordinary Sunday through Wednesday school days, publication at or after 18:00 belongs to the next summary. The displayed summary changes at 09:00 the following morning in `Asia/Amman`. Thursday's summary accepts posts until midnight and stays displayed on Friday until 09:00. Future posts remain hidden.
+The response contains a status (`found`, `empty`, or `unverified`), a message, and an assignment list. The lists for exams and announcements stay empty here. The response labels the summary with `summary_date`. Each item includes its title, source link, and original school-local publication date (`published_on`). The synthetic source receives a section and a publication interval, with an inclusive start and exclusive end. The [summary rules](../../docs/workflows/DAILY_AND_WEEKLY_SUMMARIES.md) decide the interval. This demo knows no holidays. Future posts remain hidden.
 
-Not implemented yet: the weekly summary, holiday handling, and posts published on Friday or Saturday. [tests/test_homework.py](tests/test_homework.py) exercises the endpoint with synthetic grants, assignments, and read failures.
+[tests/test_homework.py](tests/test_homework.py) checks the day rules with invented holidays, and exercises the endpoint with synthetic grants, assignments, and read failures.
 
 ### Open the synthetic homework demo
 

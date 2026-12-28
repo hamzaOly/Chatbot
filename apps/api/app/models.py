@@ -169,6 +169,19 @@ class Term(Base):
     is_current: Mapped[bool] = mapped_column(Boolean, server_default=false())
 
 
+class Holiday(Base):
+    """School days of a term without school. Fridays and Saturdays are always off and need no row."""
+
+    __tablename__ = "holiday"
+    __table_args__ = (CheckConstraint("ends_on >= starts_on", name="date_order"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    term_id: Mapped[int] = mapped_column(ForeignKey("term.id", ondelete="CASCADE"))
+    name: Mapped[str] = mapped_column(String(50))
+    starts_on: Mapped[date] = mapped_column(Date)
+    ends_on: Mapped[date] = mapped_column(Date)
+
+
 class Section(Base):
     """A grade and section, such as grade 5 section B. It is kept across terms."""
 

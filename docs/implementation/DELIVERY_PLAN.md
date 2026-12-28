@@ -39,8 +39,8 @@ The [phase 4 plan](PHASE_4_PLAN.md) has the milestones and rules.
 
 - **Goal and scope:** Synchronize courses and deliver section-based answers, daily and weekly summaries, and the archive.
 - **Files and components:** Classroom jobs and summary rules in `apps/api/`, plus chat, mappings, and archive in `apps/client/`.
-- **Prerequisites:** Account coverage, approved course mappings, the school calendar, and remaining post-edit rules.
-- **Steps:** Sync by post ID, report coverage, implement the 18:00 and 09:00 boundaries and Thursday exception, and retain source links.
+- **Prerequisites:** Account coverage and approved course mappings. The administrator enters the holidays in the dashboard.
+- **Steps:** Sync by post ID, report coverage, implement the 18:00 and 09:00 boundaries and the days without school, and retain source links.
 - **Tests and acceptance:** T-02 through T-04 and T-08. Verify boundaries, deduplication, and archive restrictions.
 - **Risks and approval:** Google outages and partial synchronization. Review representative summaries before extending chat to general information.
 

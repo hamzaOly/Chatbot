@@ -13,7 +13,7 @@ The React app for parents, teachers, and the administrator. Arabic is the defaul
 | [src/refresh.ts](src/refresh.ts) | Asks the server again while the page is visible, and lets the phone's Back button close one view. |
 | [src/Update.tsx](src/Update.tsx) | Offers a newer version of the site to a page that is already open. |
 | [src/Invitation.tsx](src/Invitation.tsx) | The family invitation: type a child's full name and see who is confirmed. |
-| [src/Admin.tsx](src/Admin.tsx), [src/adminApi.ts](src/adminApi.ts) | The administrator's dashboard: term, student list, siblings by father's name, families, class links, the last read of posts, and account deletion. |
+| [src/Admin.tsx](src/Admin.tsx), [src/adminApi.ts](src/adminApi.ts) | The administrator's dashboard: term, holidays, student list, siblings by father's name, families, class links, the last read of posts, and account deletion. |
 | [src/AdminMessages.tsx](src/AdminMessages.tsx) | The dashboard's conversations with their waiting times, and the classes that families cannot write to. |
 | [src/Enrollment.tsx](src/Enrollment.tsx) | Joining a child's Classroom classes, one subject at a time. |
 | [src/invite.ts](src/invite.ts) | Takes the invitation out of the address and keeps it for this tab only. |

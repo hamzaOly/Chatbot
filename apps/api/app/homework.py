@@ -1,6 +1,6 @@
 """Build section-scoped homework and lesson answers from a local source of posts."""
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Set
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 from typing import Literal
@@ -8,8 +8,7 @@ from zoneinfo import ZoneInfo
 
 
 AMMAN = ZoneInfo("Asia/Amman")
-ORDINARY_DAYS = {6, 0, 1, 2}  # Sunday through Wednesday
-SCHOOL_DAYS = ORDINARY_DAYS | {3}  # Sunday through Thursday
+SCHOOL_DAYS = {6, 0, 1, 2, 3}  # Sunday through Thursday
 ONE_DAY = timedelta(days=1)
 Topic = Literal["homework", "lessons"]
 
@@ -57,19 +56,30 @@ def school_now() -> datetime:
     return datetime.now(AMMAN)
 
 
-def summary_window(now: datetime) -> tuple[date, datetime, datetime]:
-    """Return the summary label and its half-open publication interval in Amman."""
+def is_school_day(day: date, holidays: Set[date]) -> bool:
+    return day.weekday() in SCHOOL_DAYS and day not in holidays
+
+
+def summary_end(day: date, holidays: Set[date]) -> datetime:
+    """A day's summary closes at 18:00, or at midnight when there is no school on that day or the next one."""
+    if is_school_day(day, holidays) and is_school_day(day + ONE_DAY, holidays):
+        return datetime.combine(day, time(18), AMMAN)
+    return datetime.combine(day + ONE_DAY, time.min, AMMAN)
+
+
+def summary_window(now: datetime, holidays: Set[date]) -> tuple[date, datetime, datetime]:
+    """Return the summary label and its half-open publication interval in Amman.
+
+    The interval starts where the last school day's summary closed, so the first school day after
+    a weekend or a holiday includes what was published on the days off.
+    """
     day = now.date()
-    if now.time() < time(9) and (day - ONE_DAY).weekday() in SCHOOL_DAYS:
+    if now.time() < time(9):
         day -= ONE_DAY
-    previous = day - ONE_DAY
-    start = datetime.combine(day, time.min, AMMAN)
-    if previous.weekday() in ORDINARY_DAYS:
-        start = datetime.combine(previous, time(18), AMMAN)
-    end = datetime.combine(day + ONE_DAY, time.min, AMMAN)
-    if day.weekday() in ORDINARY_DAYS:
-        end = datetime.combine(day, time(18), AMMAN)
-    return day, start, end
+    last = day - ONE_DAY
+    while not is_school_day(last, holidays):
+        last -= ONE_DAY
+    return day, summary_end(last, holidays), summary_end(day, holidays)
 
 
 @dataclass(frozen=True)
@@ -80,7 +90,7 @@ class HomeworkAnswers:
 
     def answer_for(self, section_id: str) -> HomeworkAnswer:
         now = school_now()
-        day, start, end = summary_window(now)
+        day, start, end = summary_window(now, frozenset())
         try:
             assignments = self.read_assignments(section_id, start, end)
             items = []

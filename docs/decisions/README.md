@@ -95,6 +95,9 @@ preceding day is not a school day.
 The alternative was a special case for Friday morning. Separating school days from
 cutoff days states both rules directly and keeps one rollover check.
 
+A general rule for [school days and holidays](#school-days-holidays-and-days-off) later replaced
+this one. Thursday and Friday morning behave as before.
+
 ## Scheduled sync, reader authorization, and parent sessions
 
 The owner approved this workflow. A server job reads Classroom at 14:30 and 18:05 on
@@ -108,7 +111,8 @@ Calling Classroom on every question was rejected. With 200 users in the first ho
 would multiply API calls, slow answers, and expose answers to Google outages. A single
 daily sync was rejected because it would miss either the after-school questions or the
 evening posts before 09:00. Hourly syncs remain an option once sync duration and quota
-use are measured.
+use are measured. Since 2026-12-28 the three reads apply to
+[every day](#school-days-holidays-and-days-off).
 
 The four reader accounts are personal Gmail accounts. Each approves a Web OAuth client
 once, and the consent screen is published to Production. Testing would expire refresh
@@ -627,10 +631,12 @@ with many posts.
 ## When an answer counts as checked
 
 A parent must be able to tell "no homework" from "nobody looked". A subject counts as checked only
-if its class was read after the latest scheduled time and after the summary's period started.
-Otherwise the answer names the subject, and still shows the posts that are already known. Trusting
-any earlier read was rejected. On Sunday morning it would report no homework, although nothing
-had been read since Friday.
+if its class was read after the latest scheduled time. Otherwise the answer names the subject, and
+still shows the posts that are already known. Trusting any earlier read was rejected. After a failed
+read it would report no homework, although nobody had looked.
+
+Until the reads applied to every day, a read also had to be later than the start of the summary's
+period. The latest scheduled time is now always later, so this condition was removed.
 
 ## Trying the read without Google
 
@@ -725,3 +731,26 @@ stored copy. Without this rule, Chrome opened the old version again after an upd
 other files need no rule, because their names change. A service worker was rejected, because it
 would add a second store that can be out of date. The hosting has to keep this rule, and has to
 publish the new files before the page that names them.
+
+## School days, holidays, and days off
+
+In the read of every class, 1,127 of 15,322 posts were published on a Friday or Saturday, and they
+appeared in no answer of a school day. On 2026-12-28 the owner approved showing them again on the next
+school day. A school day's summary now starts where the summary of the last school day closed, so no
+post can fall between two of them. The rules ask only whether there is school on a day and on the next
+one. The earlier rules named Thursday and Friday, and would have needed more cases for a holiday in the
+middle of a week.
+
+The administrator enters the holidays in the dashboard. A public list of holidays was rejected, because
+the school decides its own days off, and the dates of religious holidays are confirmed only shortly
+before. A holiday must lie within the current term, which catches a wrong year. The period of a summary
+is worked out for every question and nothing is stored for each day, so a holiday that is entered late
+or corrected needs no repair. A holiday that nobody entered loses no post, because its days then count
+as school days.
+
+Until 09:00 an answer is still about the day before. This now applies to Saturday and Sunday mornings
+too, so one rule covers every day.
+
+The three reads apply to every day. Reading only on school days was rejected, because posts of the days
+off would stay unseen until the next school day, and the schedule would have to follow the holidays.
+A full read takes seven minutes, so the additional reads cost little.

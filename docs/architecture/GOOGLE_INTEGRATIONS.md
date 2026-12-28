@@ -16,11 +16,13 @@ Posts are stored by source ID and original publication time, so repeated synchro
 
 A server job reads the four reader accounts and stores posts in the database. Chat answers read the stored posts and never call Classroom during a request. This keeps answers fast during the after-school peak. School-local times in `Asia/Amman` apply. The school day ends at 14:00.
 
-| Time | Days | Purpose |
-|---|---|---|
-| 14:30 | Sunday through Thursday | Make the day's posts available before the after-school question peak. |
-| 18:05 | Sunday through Thursday | Capture posts up to the 18:00 cutoff so the day's summary is final. |
-| 08:30 | Monday through Friday | Capture evening posts before the summary switches at 09:00. On Friday this includes Thursday posts until midnight. |
+| Time | Purpose |
+|---|---|
+| 08:30 | Capture evening posts before the summary switches at 09:00. On Friday this includes Thursday posts until midnight. |
+| 14:30 | Make the day's posts available before the after-school question peak. |
+| 18:05 | Capture posts up to the 18:00 cutoff so the day's summary is final. |
+
+The three reads run every day, also on Fridays, Saturdays, and holidays, because teachers publish on these days too.
 
 The read is a local command until hosting is chosen. A failed or partial sync keeps the previous stored data, and answers name the affected subjects as not checked. Posts published between syncs appear at the next run. This is the initial schedule. Measure coverage and sync duration, then adjust the interval if needed.
 

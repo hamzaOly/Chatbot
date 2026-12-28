@@ -15,7 +15,7 @@ Families ask recurring questions after school and may need to open several Class
 - Section-wide lessons, homework, exams, and teachers' announcements from published announcements, coursework, and materials, with links and daily and weekly summaries. Only the administrator can access the historical weekly archive.
 - Text messages between a family and the teacher of a child's subject, started by the family. The owner added this and approved its [rules](../implementation/PHASE_3_PLAN.md#36-teachers-and-messages) on 2026-12-27.
 - One approved read-only Drive folder containing Google Docs and PDFs. When evidence is insufficient, provide the official school phone number for manual follow-up.
-- An admin dashboard for family links and their seats, invitations, access, the term student list upload, each class's invite link, class code, and teacher, course mappings, the weekly archive, and generalized question statistics. The administrator sends each family link manually, for example through WhatsApp.
+- An admin dashboard for family links and their seats, invitations, access, the term student list upload, holidays, each class's invite link, class code, and teacher, course mappings, the weekly archive, and generalized question statistics. The administrator sends each family link manually, for example through WhatsApp.
 
 ## Deferred
 

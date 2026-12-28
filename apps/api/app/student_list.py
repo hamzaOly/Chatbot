@@ -1,4 +1,4 @@
-"""Set the current term and import its student list from Excel."""
+"""Set the current term and its holidays, and import its student list from Excel."""
 
 import argparse
 from collections import Counter, defaultdict
@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from .crypto import SecretKeyError, TokenCipher, load_cipher
 from .db import make_engine, make_session_factory
-from .models import AuditEvent, FamilyChild, Section, Student, Term
+from .models import AuditEvent, FamilyChild, Holiday, Section, Student, Term
 from .names import (
     MINIMUM_NAME_PARTS, NameIndex, is_plausible_name, load_name_index, name_parts, normalize, normalize_section,
 )
@@ -29,6 +29,7 @@ MAX_FILE_BYTES = 5 * 1024 * 1024
 MAX_UNPACKED_BYTES = 60 * 1024 * 1024
 MAX_ROWS = 5000
 MAX_NAME_LENGTH = 200
+MAX_PERIOD_NAME = 50  # The name of a term or a holiday.
 MAX_SECTION_LENGTH = 20
 CLASSROOM_URL = "https://classroom.google.com/"
 
@@ -98,11 +99,20 @@ class SectionCount:
 
 
 @dataclass(frozen=True)
+class HolidayInfo:
+    holiday_id: int
+    name: str
+    starts_on: date
+    ends_on: date
+
+
+@dataclass(frozen=True)
 class TermInfo:
     name: str
     starts_on: date
     ends_on: date
     sections: list[SectionCount]
+    holidays: list[HolidayInfo]
 
 
 @dataclass(frozen=True)
@@ -263,8 +273,8 @@ class StudentLists:
     def set_term(self, name: str, starts_on: date, ends_on: date, actor_id: int | None = None) -> None:
         """Create the term, or update its dates, and make it the current one."""
         name = " ".join(name.split())
-        if not name or len(name) > 50:
-            raise StudentListError("term_name", "The term name must have 1 to 50 characters.")
+        if not name or len(name) > MAX_PERIOD_NAME:
+            raise StudentListError("term_name", f"The term name must have 1 to {MAX_PERIOD_NAME} characters.")
         if ends_on <= starts_on:
             raise StudentListError("term_dates", "The term must end after it starts.")
         with self.sessions.begin() as session:
@@ -289,9 +299,45 @@ class StudentLists:
                 .where(Student.term_id == term.id).group_by(Section.id)
             ).all()
             rows.sort(key=lambda row: section_order((row[0].grade, row[0].name_key)))
-            return TermInfo(term.name, term.starts_on, term.ends_on, [
-                SectionCount(section.grade, section.name, count) for section, count in rows
-            ])
+            holidays = session.scalars(
+                select(Holiday).where(Holiday.term_id == term.id).order_by(Holiday.starts_on, Holiday.id))
+            return TermInfo(
+                term.name, term.starts_on, term.ends_on,
+                [SectionCount(section.grade, section.name, count) for section, count in rows],
+                [HolidayInfo(item.id, item.name, item.starts_on, item.ends_on) for item in holidays],
+            )
+
+    def add_holiday(self, name: str, starts_on: date, ends_on: date, actor_id: int | None = None) -> None:
+        """Add days off to the current term. The next answers already follow them."""
+        name = " ".join(name.split())
+        if not name or len(name) > MAX_PERIOD_NAME:
+            raise StudentListError("holiday_name", f"The holiday name must have 1 to {MAX_PERIOD_NAME} characters.")
+        if ends_on < starts_on:
+            raise StudentListError("holiday_dates", "The holiday must not end before it starts.")
+        with self.sessions.begin() as session:
+            term = self._term(session)
+            # Most often a wrong year, which would otherwise go unnoticed.
+            if starts_on < term.starts_on or ends_on > term.ends_on:
+                raise StudentListError("holiday_outside_term", "The holiday must be within the term's dates.")
+            holiday = Holiday(term_id=term.id, name=name, starts_on=starts_on, ends_on=ends_on)
+            session.add(holiday)
+            session.flush()
+            self._audit_holiday(session, actor_id, "add_holiday", holiday)
+
+    def remove_holiday(self, holiday_id: int, actor_id: int | None = None) -> None:
+        with self.sessions.begin() as session:
+            holiday = session.get(Holiday, holiday_id)
+            if holiday is None:
+                raise StudentListError("no_holiday", "This holiday is no longer saved.")
+            session.delete(holiday)
+            self._audit_holiday(session, actor_id, "remove_holiday", holiday)
+
+    @staticmethod
+    def _audit_holiday(session: Session, actor_id: int | None, action: str, holiday: Holiday) -> None:
+        session.add(AuditEvent(actor_user_id=actor_id, action=action, details={
+            "holiday_id": holiday.id,
+            "starts_on": holiday.starts_on.isoformat(), "ends_on": holiday.ends_on.isoformat(),
+        }))
 
     def _term(self, session: Session, *, lock: bool = False) -> Term:
         query = select(Term).where(Term.is_current)

@@ -121,6 +121,7 @@ export function Admin({ language, t, onSessionEnded }: Props) {
         {message && <p className={message.failed ? "notice" : "notice good"}>{t(message.key)}</p>}
       </div>
       <TermPanel term={term} language={language} t={t} run={run} />
+      {term && <HolidayPanel term={term} language={language} t={t} run={run} />}
       {term && <StudentPanel term={term} t={t} run={run} />}
       {term && <FamilyPanel families={families} t={t} run={run} sessionEnded={sessionEnded} />}
       {term && <ClassPanel classes={classes} lastRead={lastRead} language={language} t={t} run={run} />}
@@ -166,6 +167,65 @@ function TermPanel({ term, language, t, run }: { term: Term | null; language: La
           <small>{t("adminNewTermHint")}</small>
         </form>
       </details>
+    </section>
+  );
+}
+
+function HolidayPanel({ term, language, t, run }: { term: Term; language: Language; t: Translate; run: Run }) {
+  const [name, setName] = useState("");
+  const [start, setStart] = useState("");
+  const [end, setEnd] = useState("");
+
+  function chooseStart(day: string) {
+    setStart(day);
+    if (end < day) setEnd(day); // Many holidays last one day. An empty end counts as earlier.
+  }
+
+  async function add(event: FormEvent) {
+    event.preventDefault();
+    if (!await run(() => adminApi.addHoliday({ name, starts_on: start, ends_on: end }))) return;
+    setName("");
+    setStart("");
+    setEnd("");
+  }
+
+  return (
+    <section>
+      <h2>{t("adminHolidays")}</h2>
+      {term.holidays.length === 0 && <p>{t("adminNoHolidays")}</p>}
+      {term.holidays.length > 0 && (
+        <ul className="rows">
+          {term.holidays.map(({ holiday_id: id, name: holiday, starts_on: first, ends_on: last }) => (
+            <li key={id}>
+              <span>
+                {first === last
+                  ? t("adminHolidayDay", { name: holiday, date: formatDate(language, first) })
+                  : t("adminTermDates", {
+                    name: holiday, start: formatDate(language, first), end: formatDate(language, last),
+                  })}
+              </span>
+              <button aria-label={`${t("adminRemove")}: ${holiday}`} onClick={() => {
+                if (window.confirm(t("adminConfirmHoliday"))) void run(() => adminApi.removeHoliday(id));
+              }}>{t("adminRemove")}</button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <form className="fields" onSubmit={(event) => void add(event)}>
+        <label>{t("adminHolidayName")}
+          <input required maxLength={50} value={name} onChange={(event) => setName(event.target.value)} />
+        </label>
+        <label>{t("adminHolidayFrom")}
+          <input required type="date" min={term.starts_on} max={term.ends_on} value={start}
+            onChange={(event) => chooseStart(event.target.value)} />
+        </label>
+        <label>{t("adminHolidayTo")}
+          <input required type="date" min={start || term.starts_on} max={term.ends_on} value={end}
+            onChange={(event) => setEnd(event.target.value)} />
+        </label>
+        <button className="primary">{t("adminAddHoliday")}</button>
+        <small>{t("adminHolidayHint")}</small>
+      </form>
     </section>
   );
 }

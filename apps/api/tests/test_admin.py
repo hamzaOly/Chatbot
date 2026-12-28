@@ -50,7 +50,8 @@ class AdminCase(FamilyCase):
 class AdminRouteTests(AdminCase):
     def test_every_route_needs_the_administrator_and_the_assistants_origin(self):
         paths = [
-            ("GET", "/term"), ("POST", "/term"), ("POST", "/students/check"), ("POST", "/students/import"),
+            ("GET", "/term"), ("POST", "/term"), ("POST", "/holidays"), ("POST", "/holidays/1/remove"),
+            ("POST", "/students/check"), ("POST", "/students/import"),
             ("POST", "/students/find"), ("GET", "/families"), ("POST", "/families"),
             ("POST", "/families/carry-over"), ("POST", "/families/1/link"), ("POST", "/families/1/unlock"),
             ("POST", "/families/1/seats"), ("POST", "/families/1/children"),
@@ -99,6 +100,39 @@ class AdminRouteTests(AdminCase):
         self.assertEqual((renewed.json()["name"], renewed.json()["sections"]), ("Next", []))
         wrong = self.post("/term", {"name": "Bad", "starts_on": "2027-09-01", "ends_on": "2027-01-15"})
         self.assertEqual(wrong.json()["detail"], {"code": "term_dates"})
+
+    def test_holidays_are_added_to_the_term_and_removed(self):
+        feast = {"name": "Fake feast", "starts_on": "2027-03-09", "ends_on": "2027-03-11"}
+        whole_term = {"name": "Fake day", "starts_on": "2027-01-31", "ends_on": "2027-06-15"}
+
+        def listed():
+            return self.client.get("/admin/term").json()["holidays"]
+
+        self.assertEqual(listed(), [])
+        for body in ({**feast, "name": "  Fake   feast "}, whole_term):
+            reply = self.post("/holidays", body)
+            self.assertEqual((reply.json(), reply.headers["cache-control"]), ({"done": True}, "no-store"))
+        self.assertEqual(listed(), [{"holiday_id": 2, **whole_term}, {"holiday_id": 1, **feast}])
+        for wrong, code in (
+            ({"name": "  "}, "holiday_name"), ({"ends_on": "2027-03-08"}, "holiday_dates"),
+            ({"starts_on": "2026-03-09"}, "holiday_outside_term"), ({"ends_on": "2028-03-11"}, "holiday_outside_term"),
+        ):
+            reply = self.post("/holidays", {**feast, **wrong})
+            self.assertEqual((reply.status_code, reply.json()["detail"]), (409, {"code": code}))
+        self.assertEqual(self.post("/holidays", {**feast, "name": "x" * 51}).status_code, 422)
+
+        self.assertEqual(self.post("/holidays/2/remove").json(), {"done": True})
+        self.assertEqual(self.post("/holidays/2/remove").json()["detail"], {"code": "no_holiday"})
+        self.assertEqual(listed(), [{"holiday_id": 1, **feast}])
+        with self.sessions() as session:
+            events = session.scalars(select(AuditEvent).where(AuditEvent.action.like("%holiday"))
+                                     .order_by(AuditEvent.id)).all()
+        first, second = ({"holiday_id": number, "starts_on": body["starts_on"], "ends_on": body["ends_on"]}
+                         for number, body in ((1, feast), (2, whole_term)))
+        self.assertEqual([(event.action, event.actor_user_id, event.details) for event in events], [
+            ("add_holiday", 9, first), ("add_holiday", 9, second), ("remove_holiday", 9, second)])
+        self.post("/term", {"name": "Next", "starts_on": "2027-09-01", "ends_on": "2028-01-15"})
+        self.assertEqual(listed(), [])
 
     def test_a_bad_file_reports_rows_without_names_and_cannot_be_imported(self):
         content = workbook(["Maya Fakename", 5, "B"], [LINA, 99, "A"], [OMAR, 5, "A"], [OMAR, 5, "a"])

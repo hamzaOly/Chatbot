@@ -11,7 +11,7 @@ from app.crypto import TokenCipher
 from app.db import Base
 from app.models import (
     AppUser, AuditEvent, ClassInvite, ClassPost, Conversation, ConversationRead, Family, FamilyChild, FamilyMember,
-    Message, OAuthState, ReaderAccount, Section, Student, SyncRun, Term, UserSession,
+    Holiday, Message, OAuthState, ReaderAccount, Section, Student, SyncRun, Term, UserSession,
 )
 from db_support import TABLES, MigratedDatabaseCase
 
@@ -138,6 +138,8 @@ class DatabaseTests(MigratedDatabaseCase):
             "duplicate session token": [user(), user_session(), user_session()],
             "term that ends before it starts": [term(ends_on=date(2026, 1, 1))],
             "two current terms": [term(), term(term_id=2, name="Other")],
+            "holiday that ends before it starts": [[term()], Holiday(
+                term_id=1, name="Fake day", starts_on=date(2027, 3, 2), ends_on=date(2027, 3, 1))],
             "same student twice in a section": [school(), student(), student(student_id=2)],
             "family without seats": [school(), family(seats=0)],
             "two families with one link": [school(), family(link_hash="d" * 64),

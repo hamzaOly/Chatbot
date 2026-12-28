@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 from sqlalchemy import update
 
+from app.homework import summary_window
 from app.models import UserSession
 from app.sync_demo import demo_time, main
 from db_support import TEST_URL
@@ -43,6 +44,11 @@ class SyncDemoTests(ClassCase):
         for now, expected in ((at(1, 12), at(1, 12)), (at(1, 20), at(1, 17, 59)), (at(2, 8), at(1, 17, 59)),
                               (at(4, 23), at(4, 23)), (at(5, 8), at(4, 23, 59))):
             self.assertEqual(demo_time(now), expected)
+        for days_off in ((), (1,), (2, 3), (4, 7)):
+            for hours in range(24 * 9):
+                now = at(1, 0) + timedelta(hours=hours)
+                _, start, end = summary_window(now, {at(day, 0).date() for day in days_off})
+                self.assertTrue(start <= demo_time(now) < end and demo_time(now) <= now, (now, days_off))
 
     def test_the_file_is_filtered_by_class_and_answered_from_the_database(self):
         self.now = at(1, 20)

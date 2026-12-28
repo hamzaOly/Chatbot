@@ -1,4 +1,4 @@
-"""Administrator routes for the term, students, families, classes, the last read, messages, and account deletion."""
+"""Administrator routes for the term, holidays, students, families, classes, messages, and account deletion."""
 
 from datetime import date
 from typing import Annotated, Any
@@ -14,12 +14,14 @@ from .families import MAX_SEATS, Families, FamilyError, family_link
 from .messages import ConversationInfo, FoundConversations, Messages, RowId
 from .posts import last_read
 from .student_list import (
-    MAX_FILE_BYTES, Changes, StudentListError, StudentLists, check_rows, count_sections, read_rows,
+    MAX_FILE_BYTES, MAX_PERIOD_NAME, Changes, StudentListError, StudentLists, check_rows, count_sections, read_rows,
 )
 
 
-class TermRequest(BaseModel):
-    name: str = Field(min_length=1, max_length=50)
+class PeriodRequest(BaseModel):
+    """A term or a holiday."""
+
+    name: str = Field(min_length=1, max_length=MAX_PERIOD_NAME)
     starts_on: date
     ends_on: date
 
@@ -75,17 +77,32 @@ def admin_router(families: Families, classes: Classes, messages: Messages, auth:
     )
     Admin = Annotated[SignedInUser, Depends(auth.require_admin)]
 
+    def change(action, *values) -> JSONResponse:
+        try:
+            action(*values)
+        except (StudentListError, FamilyError) as error:
+            raise _refused(error) from None
+        return JSONResponse({"done": True}, headers=NO_STORE)
+
     @router.get("/term")
     def term() -> Any:
         return lists.current_term()
 
     @router.post("/term")
-    def set_term(body: TermRequest, admin: Admin) -> Any:
+    def set_term(body: PeriodRequest, admin: Admin) -> Any:
         try:
             lists.set_term(body.name, body.starts_on, body.ends_on, admin.user_id)
         except StudentListError as error:
             raise _refused(error) from None
         return lists.current_term()
+
+    @router.post("/holidays")
+    def add_holiday(body: PeriodRequest, admin: Admin) -> Any:
+        return change(lists.add_holiday, body.name, body.starts_on, body.ends_on, admin.user_id)
+
+    @router.post("/holidays/{holiday_id}/remove")
+    def remove_holiday(holiday_id: RowId, admin: Admin) -> Any:
+        return change(lists.remove_holiday, holiday_id, admin.user_id)
 
     # The file is the raw request body and is never stored.
     @router.post("/students/check")
@@ -199,13 +216,6 @@ def admin_router(families: Families, classes: Classes, messages: Messages, auth:
         except FamilyError as error:
             raise _refused(error) from None
         return {"family_id": link.family_id, "link": family_link(link)}
-
-    def change(action, *values) -> JSONResponse:
-        try:
-            action(*values)
-        except FamilyError as error:
-            raise _refused(error) from None
-        return JSONResponse({"done": True}, headers=NO_STORE)
 
     @router.post("/families/{family_id}/unlock")
     def unlock(family_id: int, admin: Admin) -> Any:

@@ -7,8 +7,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
 from .families import Families
-from .homework import AMMAN, ONE_DAY, SCHOOL_DAYS, HomeworkAnswer, HomeworkItem, Topic, summary_window
-from .models import ClassInvite, ClassPost, SyncRun, Term
+from .homework import AMMAN, ONE_DAY, HomeworkAnswer, HomeworkItem, Topic, summary_window
+from .models import ClassInvite, ClassPost, Holiday, SyncRun, Term
 
 
 # Announcements are neither lessons nor homework, so every answer lists them apart.
@@ -16,12 +16,8 @@ ANNOUNCED = ("exams", "announcements")
 # "All subjects" in both languages, as a normalized subject name. A kindergarten section has one class
 # for everything, so this name does not tell what a post is about, and answers leave it out.
 ALL_SUBJECTS = frozenset({"\u062c\u0645\u064a\u0639\u0627\u0644\u0645\u0648\u0627\u062f", "allsubjects"})
-# The approved read times in school time, with their weekdays. Monday is 0.
-READ_TIMES = (
-    (time(8, 30), frozenset({0, 1, 2, 3, 4})),
-    (time(14, 30), frozenset(SCHOOL_DAYS)),
-    (time(18, 5), frozenset(SCHOOL_DAYS)),
-)
+# The approved read times in school time. They apply every day, because teachers also publish on days off.
+READ_TIMES = (time(8, 30), time(14, 30), time(18, 5))
 # A full read took eight minutes (V-20). A slower one with retries is not reported as missing at once.
 READ_GRACE = timedelta(minutes=30)
 
@@ -29,22 +25,27 @@ READ_GRACE = timedelta(minutes=30)
 def last_due_read(now: datetime) -> datetime:
     """The latest scheduled read that should have finished by now."""
     latest = now.astimezone(AMMAN) - READ_GRACE
-    day = latest.date()
-    while True:
-        for at, weekdays in reversed(READ_TIMES):
-            due = datetime.combine(day, at, AMMAN)
-            if day.weekday() in weekdays and due <= latest:
-                return due
-        day -= ONE_DAY
+    return max(
+        due for day in (latest.date() - ONE_DAY, latest.date()) for at in READ_TIMES
+        if (due := datetime.combine(day, at, AMMAN)) <= latest
+    )
+
+
+def term_holidays(session: Session) -> set[date]:
+    """Every day of the current term's holidays."""
+    holidays = session.scalars(select(Holiday).join(Term, Term.id == Holiday.term_id).where(Term.is_current))
+    return {
+        item.starts_on + timedelta(days=number)
+        for item in holidays for number in range((item.ends_on - item.starts_on).days + 1)
+    }
 
 
 @dataclass(frozen=True)
 class StoredPosts:
     """Answers for one topic from the posts of a section's classes in the current term.
 
-    A class counts as checked only if its posts were read after the latest scheduled read and
-    after the summary's period started. Other classes are named in the answer, so a missing read
-    never looks like a day without homework.
+    A class counts as checked only if its posts were read after the latest scheduled read. Other
+    classes are named in the answer, so a missing read never looks like a day without homework.
     """
 
     families: Families
@@ -52,9 +53,9 @@ class StoredPosts:
 
     def answer_for(self, section_id: str) -> HomeworkAnswer:
         now = self.families.clock().astimezone(AMMAN)
-        day, start, end = summary_window(now)
-        needed = max(last_due_read(now), start)
+        needed = last_due_read(now)
         with self.families.sessions() as session:
+            day, start, end = summary_window(now, term_holidays(session))
             # The classes are read before their posts, so posts are never older than read_at says.
             classes = session.scalars(
                 select(ClassInvite).join(Term, Term.id == ClassInvite.term_id)

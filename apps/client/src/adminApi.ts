@@ -1,7 +1,9 @@
 import { request, type Conversation } from "./api";
 
 export interface SectionCount { grade: string; section: string; students: number }
-export interface Term { name: string; starts_on: string; ends_on: string; sections: SectionCount[] }
+export interface Period { name: string; starts_on: string; ends_on: string }
+export interface Holiday extends Period { holiday_id: number }
+export interface Term extends Period { sections: SectionCount[]; holidays: Holiday[] }
 export interface Changes {
   added: number; moved: number; unchanged: number; removed: number; removed_from_families: number;
 }
@@ -55,8 +57,9 @@ const family = (id: number) => `/admin/families/${id}`;
 
 export const adminApi = {
   term: () => request<Term | null>("/admin/term"),
-  setTerm: (body: { name: string; starts_on: string; ends_on: string }) =>
-    request<Term>("/admin/term", "POST", body),
+  setTerm: (body: Period) => request<Term>("/admin/term", "POST", body),
+  addHoliday: (body: Period) => request<unknown>("/admin/holidays", "POST", body),
+  removeHoliday: (id: number) => request<unknown>(`/admin/holidays/${id}/remove`, "POST"),
   checkList: (file: Blob) => request<CheckedList>("/admin/students/check", "POST", file),
   importList: (file: Blob, expected: Changes) =>
     request<Term>(`/admin/students/import?${query(expected)}`, "POST", file),

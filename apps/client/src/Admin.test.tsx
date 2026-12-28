@@ -4,11 +4,11 @@ import type { ClassInfo, Family, StoredConversation } from "./adminApi";
 import { matchesFamily, rowRanges } from "./Admin";
 import { NO_MESSAGES } from "./api";
 import { App } from "./App";
-import { formatTime, translate } from "./i18n";
+import { formatDate, formatTime, translate } from "./i18n";
 import ar from "./locales/ar.json";
 
 const TERM = { name: "Fake term", starts_on: "2027-01-31", ends_on: "2027-06-15",
-  sections: [{ grade: "5", section: "B", students: 3 }] };
+  sections: [{ grade: "5", section: "B", students: 3 }], holidays: [] };
 const FAMILY: Family = {
   family_id: 7, label: "Fake family", seats: 2, account_limit: 4, locked: false, in_current_term: true,
   children: [{ student_id: 11, name: "Maya Sami Omar Fakename", grade: "5", section: "B" }],
@@ -74,6 +74,58 @@ test("only an administrator sees the dashboard, and can switch to the chat", asy
   await screen.findByText(ar.noChildren);
   fireEvent.click(button(ar.openAdmin));
   await screen.findByRole("heading", { name: ar.adminFamilies });
+});
+
+test("holidays are listed with their days, and one is removed only after a confirmation", async () => {
+  const feast = { holiday_id: 4, name: "Fake feast", starts_on: "2027-03-09", ends_on: "2027-03-11" };
+  const day = { holiday_id: 5, name: "Fake day", starts_on: "2027-05-25", ends_on: "2027-05-25" };
+  replies["GET /admin/term"] = { ...TERM, holidays: [feast, day] };
+  render(<App />);
+  await screen.findByText(translate("ar", "adminTermDates", {
+    name: feast.name, start: formatDate("ar", feast.starts_on), end: formatDate("ar", feast.ends_on),
+  }));
+  screen.getByText(translate("ar", "adminHolidayDay", { name: day.name, date: formatDate("ar", day.starts_on) }));
+  expect(screen.queryByText(ar.adminNoHolidays)).toBeNull();
+
+  const remove = button(`${ar.adminRemove}: ${day.name}`);
+  vi.mocked(window.confirm).mockReturnValue(false);
+  fireEvent.click(remove);
+  expect(window.confirm).toHaveBeenLastCalledWith(ar.adminConfirmHoliday);
+  expect(called("POST /admin/holidays/5/remove")).toBeUndefined();
+  vi.mocked(window.confirm).mockReturnValue(true);
+  replies["GET /admin/term"] = { ...TERM, holidays: [feast] };
+  fireEvent.click(remove);
+  await waitFor(() => expect(screen.queryByText(/Fake day/)).toBeNull());
+  expect(called("POST /admin/holidays/5/remove")).toBeTruthy();
+});
+
+test("a holiday lasts one day unless its end is changed, and a refused one stays in the form", async () => {
+  render(<App />);
+  await screen.findByText(ar.adminNoHolidays);
+  const field = (label: string) => screen.getByLabelText<HTMLInputElement>(label);
+  const fill = (label: string, value: string) => fireEvent.change(field(label), { target: { value } });
+  const values = () => [ar.adminHolidayName, ar.adminHolidayFrom, ar.adminHolidayTo].map((label) => field(label).value);
+  fill(ar.adminHolidayName, "Fake feast");
+  for (const [label, day, end] of [
+    [ar.adminHolidayFrom, "2027-03-09", "2027-03-09"], [ar.adminHolidayTo, "2027-03-11", "2027-03-11"],
+    [ar.adminHolidayFrom, "2027-03-10", "2027-03-11"], [ar.adminHolidayFrom, "2027-03-14", "2027-03-14"],
+    [ar.adminHolidayTo, "2027-03-16", "2027-03-16"],
+  ] as const) {
+    fill(label, day);
+    expect(field(ar.adminHolidayTo).value).toBe(end);
+  }
+
+  replies["POST /admin/holidays"] = refused("holiday_outside_term");
+  fireEvent.click(button(ar.adminAddHoliday));
+  await screen.findByText(ar.error_holiday_outside_term);
+  expect(values()).toEqual(["Fake feast", "2027-03-14", "2027-03-16"]);
+
+  delete replies["POST /admin/holidays"];
+  fireEvent.click(button(ar.adminAddHoliday));
+  await screen.findByText(ar.adminDone);
+  expect(JSON.parse(calls.filter((call) => call.key === "POST /admin/holidays").at(-1)!.body as string))
+    .toEqual({ name: "Fake feast", starts_on: "2027-03-14", ends_on: "2027-03-16" });
+  expect(values()).toEqual(["", "", ""]);
 });
 
 test("the list is saved only after the changes are shown and confirmed", async () => {
@@ -414,7 +466,7 @@ test("without a term only the term form is shown", async () => {
   replies["GET /admin/families"] = [];
   render(<App />);
   await screen.findByText(ar.adminNoTerm);
-  expect(screen.queryByRole("heading", { name: ar.adminFamilies })).toBeNull();
+  for (const name of [ar.adminHolidays, ar.adminFamilies]) expect(screen.queryByRole("heading", { name })).toBeNull();
   for (const [label, value] of [[ar.adminTermName, "New"], [ar.adminStart, "2027-01-31"], [ar.adminEnd, "2027-01-01"]] as const) {
     fireEvent.change(screen.getByLabelText(label), { target: { value } });
   }

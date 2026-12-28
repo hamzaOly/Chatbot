@@ -1,11 +1,11 @@
 import unittest
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 from sqlalchemy import update
 
 from app.homework import AMMAN
 from app.models import ClassInvite, ClassPost, SyncRun, UserSession
-from app.posts import last_due_read
+from app.posts import last_due_read, term_holidays
 from app.sync import run_sync
 from test_classes import row
 from test_families import LINA, MAYA, OMAR, STUDENTS
@@ -25,9 +25,8 @@ class DueReadTests(unittest.TestCase):
         for now, due in (
             (at(1, 8, 59), at(1, 18, 5) - timedelta(days=1)), (at(1, 9), at(1, 8, 30)), (at(1, 14, 59), at(1, 8, 30)),
             (at(1, 15), at(1, 14, 30)), (at(1, 18, 34), at(1, 14, 30)), (at(1, 18, 35), at(1, 18, 5)),
-            (at(2, 0, 5), at(1, 18, 5)), (at(4, 23), at(4, 18, 5)), (at(5, 9), at(5, 8, 30)),
-            (at(5, 20), at(5, 8, 30)), (at(6, 12), at(5, 8, 30)), (at(7, 14, 59), at(5, 8, 30)),
-            (at(7, 15), at(7, 14, 30)),
+            (at(2, 0, 5), at(1, 18, 5)), (at(5, 20), at(5, 18, 5)), (at(6, 12), at(6, 8, 30)),
+            (at(7, 8, 59), at(6, 18, 5)),
         ):
             with self.subTest(now=now):
                 self.assertEqual(last_due_read(now), due)
@@ -171,6 +170,36 @@ class StoredAnswerTests(PostCase):
             with self.subTest(now=now):
                 self.assertEqual(self.titles(now=now), expected)
 
+    def test_the_first_school_day_includes_the_days_off_before_it(self):
+        for title, published in (("Wednesday", at(3, 20)), ("Thursday", at(4, 20)), ("Friday", at(5, 10)),
+                                 ("Sunday", at(7, 10)), ("Monday", at(8, 10))):
+            self.store(self.math, title, published)
+        thursday, sunday = date(2027, 3, 4), date(2027, 3, 7)
+        for holiday, expected in (
+            (None, {4: ["Wednesday", "Thursday"], 6: ["Friday"], 7: ["Friday", "Sunday"], 8: ["Monday"]}),
+            (sunday, {4: ["Wednesday", "Thursday"], 7: ["Friday", "Sunday"], 8: ["Friday", "Sunday", "Monday"]}),
+            (thursday, {3: ["Wednesday"], 4: ["Thursday"], 8: ["Thursday", "Friday", "Sunday", "Monday"]}),
+        ):
+            if holiday:
+                self.lists.add_holiday("Fake day", holiday, holiday)
+            for day, titles in expected.items():
+                with self.subTest(holiday=holiday, day=day):
+                    answer = self.ask(now=at(day, 22))
+                    self.assertEqual((answer["summary_date"], [item["title"] for item in answer["assignments"]]),
+                                     (f"2027-03-0{day}", titles))
+
+    def test_only_holidays_of_the_current_term_count(self):
+        def days():
+            with self.sessions() as session:
+                return sorted(day.day for day in term_holidays(session))
+
+        self.assertEqual(days(), [])
+        self.lists.add_holiday("Fake feast", date(2027, 3, 9), date(2027, 3, 11))
+        self.lists.add_holiday("Fake day", date(2027, 3, 11), date(2027, 3, 11))
+        self.assertEqual(days(), [9, 10, 11])
+        self.lists.set_term("Next term", date(2027, 3, 1), date(2027, 6, 1))
+        self.assertEqual(days(), [])
+
     def test_an_unread_subject_is_never_reported_as_empty(self):
         recent, old = at(1, 8, 31), at(1, 8, 29)
         for math, science, status, unverified, updated in (
@@ -192,13 +221,11 @@ class StoredAnswerTests(PostCase):
                          ("found", ["Math", "Science"], 1))
         self.assertEqual(self.ask(child=self.lina)["status"], "no_classes")
 
-    def test_a_read_from_before_the_period_does_not_verify_it(self):
+    def test_every_day_needs_its_own_reads(self):
         for read_at, now, status in (
-            (at(5, 8, 31), at(5, 12), "empty"),          # Friday, read on Friday morning.
-            (at(5, 8, 31), at(6, 12), "unverified"),     # Nothing is read on Saturday.
-            (at(5, 8, 31), at(7, 12), "unverified"),     # Sunday, before the first read of the week.
-            (at(7, 14, 31), at(7, 15), "empty"),
             (at(1, 14, 31), at(1, 18, 34), "empty"), (at(1, 14, 31), at(1, 18, 35), "unverified"),
+            (at(5, 8, 31), at(5, 12), "empty"), (at(5, 8, 31), at(6, 12), "unverified"),  # Friday and Saturday.
+            (at(6, 18, 6), at(7, 8, 59), "empty"), (at(6, 18, 6), at(7, 9), "unverified"),
         ):
             with self.subTest(read_at=read_at, now=now):
                 self.read(read_at)

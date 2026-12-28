@@ -101,7 +101,7 @@ On 2026-12-27 the owner asked for a chat between parents and teachers, where a t
 | Who can read it? | The family, the subject's current teacher, and the administrator when needed. Both sides are told in writing that the administration can open it. Every opening is recorded. |
 | How long are messages kept? | As long as the student list. |
 | How often does a teacher sign in? | Every 30 days. |
-| Is there a phone notification? | Not in the first version. It is added after hosting is chosen and before families use the messages. |
+| Is there a phone notification? | Not in the first version. It needs the public address, and is added before families use the messages. |
 
 ### How it works
 
@@ -154,7 +154,7 @@ On 2026-12-27 the owner asked for a chat between parents and teachers, where a t
 - The owner approves the Excel template and how long lists and family records are kept.
 - The public privacy policy describes student names, family links, students who sign in, teachers, and messages. The owner reviews it before it is published. The [draft](../security/PRIVACY_POLICY_DRAFT.md) lists the approved retention periods and what is still missing.
 - The school confirms that students may sign in. Google may restrict sign-in for supervised children's accounts, so this is checked with one test account.
-- Hosting is chosen. Families cannot open a link to a local address.
+- The assistant runs on the [school's computer](../decisions/ADR-004-hosting.md) with a public address. Families cannot open a link to a local address.
 
 ## Out of Scope
 

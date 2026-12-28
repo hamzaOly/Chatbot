@@ -170,6 +170,3 @@ def app_from_environment() -> FastAPI:
         reader, probe_key=probe_key, reader_linking=reader_linking_from_environment(),
         auth=auth, families=families_for(auth),
     )
-
-
-app = app_from_environment()

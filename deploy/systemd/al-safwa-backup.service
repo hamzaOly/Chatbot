@@ -1,0 +1,17 @@
+[Unit]
+Description=Al Safwa assistant: save an encrypted backup
+StartLimitIntervalSec=0
+# Old records are deleted only after a backup, so a wrong deletion can be undone for 30 days.
+OnSuccess=al-safwa-notice@backup.service al-safwa-cleanup.service
+OnFailure=al-safwa-notice@backup-fail.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/al-safwa/venv/bin/python -m app.backup create
+ReadWritePaths=-/mnt/al-safwa-backup
+TimeoutStartSec=30min
+# The backup disk may be plugged in later.
+Restart=on-failure
+RestartSec=5min
+RestartSteps=3
+RestartMaxDelaySec=1h

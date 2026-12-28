@@ -345,7 +345,7 @@ class StoredAnswerTests(StoredPostCase):
         self.publish("c-math", coursework=[post("1", title="Secret title")])
         self.google.courses["token-1"].pop(1)
         with open("/dev/null", "w") as output:
-            self.assertEqual(run_sync(self.syncer(), [1, 2], output), 1)
+            self.assertEqual(run_sync(self.syncer(), [1, 2], output), 3)
         reply = self.client.get("/admin/last-read")
         self.assertEqual({key: value for key, value in reply.json().items() if key != "finished_at"},
                          {"status": "partial", "failed_accounts": [], "unlinked_courses": 1})

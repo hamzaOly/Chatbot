@@ -1,0 +1,10 @@
+[Unit]
+Description=Al Safwa assistant: time of the nightly backup
+
+[Timer]
+OnCalendar=*-*-* 02:00 Asia/Amman
+# A computer that was off at that time saves the backup when it starts.
+Persistent=yes
+
+[Install]
+WantedBy=timers.target

@@ -56,7 +56,7 @@ class SyncDemoTests(ClassCase):
                   "announcements": [{"text": "Today we studied fractions"}]}
         other = {"name": "Mathematics 6 C", "alternateLink": link("fakeot1"), "courseWork": [{"title": "Other class"}]}
         status, output = self.run_file({"courses": [course, other]})
-        self.assertEqual(status, 1)  # The science class is not in the file.
+        self.assertEqual(status, 3)  # The science class is not in the file.
         self.assertIn("Linked classes: 1 read, 1 not read (not_found 1)", output)
         self.assertIn("without a class link, not read: 1", output)
         self.assertEqual((self.titles(), self.titles("lessons"), self.titles("lessons", "announcements")),

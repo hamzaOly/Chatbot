@@ -26,8 +26,8 @@ from .google_oauth import OAuthError
 from .models import ClassInvite, ClassPost, Term
 from .reader_accounts import reader_linking_from_environment
 from .sync_measure import (
-    ACCOUNT_NUMBERS, POST_TYPES, ClassroomApi, ReadFailed, RequestStats, account_lines, listed, open_accounts,
-    id_of, parse_time, record_run, request_line, text_of,
+    ACCOUNT_NUMBERS, FALLBACK_REASONS, POST_TYPES, ClassroomApi, ReadFailed, RequestStats, account_lines, listed,
+    open_accounts, id_of, parse_time, record_run, request_line, text_of,
 )
 
 
@@ -56,6 +56,8 @@ NAMES, REASON = "\u0627\u0633\u0645\u0627\u0621", "\u0633\u0628\u0628"
 # Why published posts are not stored.
 LEFT_OUT = ("for_chosen_students", "attendance_lists")
 TATWEEL = "\N{ARABIC TATWEEL}"
+# Another read does not help a class that was archived or deleted, or that no linked account may open.
+LASTING_REASONS = FALLBACK_REASONS | {"not_found"}
 # A post from the last minutes before a read can be missing from it, because clocks and lists lag.
 READ_LAG = timedelta(minutes=5)
 
@@ -286,13 +288,23 @@ def report_lines(status: str, counts: dict[str, Any]) -> list[str]:
     ]
 
 
+def exit_code(status: str, counts: dict[str, Any]) -> int:
+    """0 when every linked class was read, 3 when another attempt cannot read the others, and 1 when it may."""
+    if status == "succeeded":
+        return 0
+    classes = counts["classes"]
+    answered = all(account["status"] == "read" for account in counts["accounts"].values())
+    # When no class at all can be read, the links or the accounts are wrong, and somebody has to know.
+    return 3 if classes["read"] and answered and classes["unread_by_reason"].keys() <= LASTING_REASONS else 1
+
+
 def run_sync(sync: PostSync, numbers: Sequence[int], output: TextIO) -> int:
     if not sync.linked_classes():
         raise SyncError("There are no class links in a running term. Nothing was read.")
     run_id, status, counts = record_run(sync.sessions, "posts", lambda: sync.run(numbers))
     for line in (f"sync_run {run_id}", *report_lines(status, counts)):
         print(line, file=output)
-    return 0 if status == "succeeded" else 1
+    return exit_code(status, counts)
 
 
 def main(argv: Sequence[str] | None = None, output: TextIO = stdout) -> int:

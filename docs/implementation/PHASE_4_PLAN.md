@@ -2,7 +2,7 @@
 
 [Delivery plan](DELIVERY_PLAN.md) · [Phase 3 plan](PHASE_3_PLAN.md) · [Google integrations](../architecture/GOOGLE_INTEGRATIONS.md) · [Summary rules](../workflows/DAILY_AND_WEEKLY_SUMMARIES.md)
 
-**Status:** The owner approved starting this phase on 2026-12-27. Milestone 4.1 is implemented. Milestone 4.2 was completed on 2026-12-28 with the real posts of three sections, and then of every class with a complete link. Both trials changed the rules, and their posts were deleted afterwards. Milestone 4.4 was completed on the same day: the holidays, the week's summary, the administrator's archive, and a trial of all three with the real posts. Milestone 4.3 is planned, and needs hosting and its own approval.
+**Status:** The owner approved starting this phase on 2026-12-27. Milestone 4.1 is implemented. Milestone 4.2 was completed on 2026-12-28 with the real posts of three sections, and then of every class with a complete link. Both trials changed the rules, and their posts were deleted afterwards. Milestone 4.4 was completed on the same day: the holidays, the week's summary, the administrator's archive, and a trial of all three with the real posts. The owner then chose a [computer at the school](../decisions/ADR-004-hosting.md) as the hosting. The files for milestone 4.3 are prepared and rehearsed with invented data. The reads start when that computer is set up.
 
 ## Goal
 
@@ -53,7 +53,7 @@ Posts are stored as readable text, because they are published to a whole class. 
 |---|---|---|
 | 4.1 Stored posts and answers | Read, sort, and store posts. Answer lessons and homework by subject from the database. Show the last read in the dashboard. | Implemented |
 | 4.2 First read of real classes | Store real posts and compare them with Classroom. | Done with the 273 classes that have a complete link |
-| 4.3 Scheduled reads | Run the read at the three approved times and report a failure. | Hosting |
+| 4.3 Scheduled reads | Run the read at the three approved times and report a failure. | Prepared. Needs the school's computer |
 | 4.4 Weekly summary, holidays, and archive | Answer questions on days without school with the week's summary, and give the administrator an archive. | Done |
 
 **Result of 4.1:** on 2026-12-27 the read was implemented in `app/sync.py` and the answers in `app/posts.py`. Migration `0005` is applied to `al_safwa_dev`, which kept its existing records. The synthetic lessons were removed from the local app. A trial command reads invented classes from a JSON file through the same code, without contacting Google. 205 API tests and 50 client tests pass (V-40, V-41). Nothing was installed. The owner then stored the invented posts with the trial command and asked about them in the chat, and it worked (V-42).
@@ -67,6 +67,8 @@ Posts are stored as readable text, because they are published to a whole class. 
 - 15 homework posts were published as materials, so they counted as lessons.
 
 The owner approved correcting all three. The classes were read again with the new rules, and the longest school day of a section went from 31 lines to 17. The owner approved the result, and the temporary database was deleted (V-54, V-55).
+
+**First part of 4.3:** on 2026-12-28 the services for the school's computer were written in [deploy](../../deploy/README.md): the site, the read at its three times, a nightly encrypted backup, the cleanup of old records, and a report after each job. `app/backup.py` saves and restores the backups. The read now tells the schedule whether another attempt may help, and the cleanup can run without a question. 287 API tests pass (V-65). The services ran on a separate PostgreSQL on the owner's computer, with invented data. They came back by themselves after six simulated power cuts (V-66). Nothing was installed. Setting up the school's computer is the next part, and needs its own approval.
 
 **Plan of 4.4:** on 2026-12-28 the owner approved the rules and this order.
 
@@ -97,14 +99,14 @@ The owner approved correcting all three. The classes were read again with the ne
 - The archive shows what is stored now. A post that was deleted in Classroom, or a class that is no longer in the class links file, is also missing from the earlier weeks.
 - The last step of the guided enrollment still offers today's lessons. The acceptance criteria also name the week's summary, which is now available.
 - School on a Friday or Saturday cannot be entered. Posts from such a day appear in the next school day's answer.
-- Until 4.3, someone has to run the command. Answers turn into "could not be checked" 30 minutes after a missed read time.
+- Until the school's computer is set up, someone has to run the command. Answers turn into "could not be checked" 30 minutes after a missed read time.
 - After an update of the site, an open page offers the new version, but changes only when the reader presses the button. That clears the answers on the screen (V-51).
 
 ## Before Keeping Real Posts
 
 - 24 of the 297 rows in the class links file are incomplete or repeated, so their classes were not read (V-47, V-53). The owner completes them, and adds each teacher's name and email in the same review. The seven kindergarten classes need the subject "All subjects", which only the trial's copy had.
 - The import accepts only sections that have students in the current list, so the real student list comes first.
-- The published privacy policy says that Classroom content is stored on the school's server. Development runs on the owner's computer. The owner accepted the trials there, because their posts were deleted afterwards. Keeping real posts needs the hosting.
+- The published privacy policy says that Classroom content is stored on the school's server. Development runs on the owner's computer. The owner accepted the trials there, because their posts were deleted afterwards. Keeping real posts needs the school's computer.
 
 ## Tests
 

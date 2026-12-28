@@ -1,0 +1,9 @@
+[Unit]
+Description=Al Safwa assistant: tell the monitoring service about %I
+
+[Service]
+Type=oneshot
+# Without an address in the settings, nothing is sent.
+ExecCondition=/usr/bin/test -n "${NOTICE_URL}"
+# %I turns read-fail into read/fail. The address holds the name of the job and its result, and nothing else.
+ExecStart=/usr/bin/curl --silent --show-error --fail --output /dev/null --max-time 10 --retry 5 --retry-all-errors ${NOTICE_URL}/%I

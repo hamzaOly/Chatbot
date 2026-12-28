@@ -33,6 +33,7 @@ This folder holds the FastAPI backend and the phase one feasibility tools. Every
 | [app/families.py](app/families.py) | Family invitation links: the joining rules, their routes, and administration for the dashboard and a local command. |
 | [app/admin.py](app/admin.py) | Administrator routes for the term, holidays, the student list, families, class links, the last read of posts, the archive, and conversations. |
 | [app/retention.py](app/retention.py) | Local command that deletes records whose retention period is over. |
+| [app/backup.py](app/backup.py) | Local command that saves encrypted backups of the database and restores one of them. |
 | [app/users.py](app/users.py) | Local command that lists signed-in users with masked emails and makes one the administrator. |
 | [app/signin_demo.html](app/signin_demo.html) | Opt-in local page for checking Google sign-in and session extensions. |
 | [tests/](tests/) | Synthetic tests for every module above. [tests/fixtures/demo-notice.pdf](tests/fixtures/demo-notice.pdf) is a one-page synthetic PDF. |
@@ -99,7 +100,7 @@ Check sign-in locally with the opt-in page. Open it at `http://localhost:8000/si
 ```bash
 SIGNIN_CLIENT_ID="$(cat ~/.config/al-safwa/signin-client-id)" SIGNIN_DEMO=1 \
   DATABASE_URL="postgresql+psycopg:///al_safwa_dev" \
-  "$venv_dir/bin/python" -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-access-log
+  "$venv_dir/bin/python" -m uvicorn app.main:app_from_environment --factory --host 127.0.0.1 --port 8000 --no-access-log
 ```
 
 After the first sign-in, make that account the administrator from a second terminal, then sign in again:
@@ -190,7 +191,7 @@ ADMIN_SETUP_KEY="$(cat ~/.config/al-safwa/admin-setup.key)" DATABASE_URL="postgr
   "$venv_dir/bin/python" -m app.sync
 ```
 
-The command prints counts only, including the posts that it does not store: posts for chosen students, attendance lists, and questions about absences. The exit code is 0 when every linked class was read, 1 when some were not, and 2 when nothing could start. A class that cannot be read keeps its stored posts. Until the read runs on a schedule, answers say that they could not be checked 30 minutes after a missed read time: 08:30, 14:30, and 18:05 every day.
+The command prints counts only, including the posts that it does not store: posts for chosen students, attendance lists, and questions about absences. The exit code is 0 when every linked class was read, 3 when the others cannot be read by any account, 1 when another attempt may help, and 2 when nothing could start. A class that cannot be read keeps its stored posts. Answers say that they could not be checked 30 minutes after a missed read time: 08:30, 14:30, and 18:05 every day. On the school's computer a [timer](../../deploy/README.md) starts the read.
 
 ### Try it without Google
 
@@ -235,7 +236,7 @@ Set the term and import its list first. Run from `apps/api` with `DATABASE_URL` 
 
 ## Delete Records After Their Retention Period
 
-Run from `apps/api` with `DATABASE_URL` set. `check` deletes nothing. `delete` shows the same counts and deletes only after `yes`. Deleted records cannot be restored.
+Run from `apps/api` with `DATABASE_URL` set. `check` deletes nothing. `delete` shows the same counts and deletes only after `yes`, or at once with `--yes`. Deleted records can be restored only from a backup.
 
 ```bash
 "$venv_dir/bin/python" -m app.retention check
@@ -249,7 +250,21 @@ Run from `apps/api` with `DATABASE_URL` set. `check` deletes nothing. `delete` s
 | Audit event | 365 days after it was recorded. |
 | Classroom posts | When their term has ended or another term is current. |
 
-Nothing runs on a schedule yet. To delete one account on request, use the [dashboard](../client/README.md).
+On the school's computer this runs [every night](../../deploy/README.md) after the backup. To delete one account on request, use the [dashboard](../client/README.md).
+
+## Save and Restore a Backup
+
+The command needs PostgreSQL's own `pg_dump` and `pg_restore`, a key, and a folder. Create the key once, and keep a copy of it away from the computer:
+
+```bash
+"$venv_dir/bin/python" -m app.crypto generate-key --path ~/.config/al-safwa/backup.key
+mkdir ~/al-safwa-backups
+export DATABASE_URL="postgresql+psycopg:///al_safwa_dev" BACKUP_DIR=~/al-safwa-backups
+"$venv_dir/bin/python" -m app.backup create
+"$venv_dir/bin/python" -m app.backup restore ~/al-safwa-backups/FILE
+```
+
+`create` deletes the backups in the folder that are 30 days old, and saves a new one. `restore` fills the empty database that `DATABASE_URL` names. A database with tables, a damaged file, and a wrong key are refused, and nothing changes. The names and messages in a backup also need the token key and the name lookup key. The [deployment guide](../../deploy/README.md#restore-a-backup) has the steps for the running site.
 
 ## Link the Reader Accounts
 
@@ -272,7 +287,7 @@ Start the server from `apps/api`. `--no-access-log` keeps the one-time Google co
 
 ```bash
 ADMIN_SETUP_KEY="$(cat ~/.config/al-safwa/admin-setup.key)" DATABASE_URL="postgresql+psycopg:///al_safwa_dev" \
-  "$venv_dir/bin/python" -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-access-log
+  "$venv_dir/bin/python" -m uvicorn app.main:app_from_environment --factory --host 127.0.0.1 --port 8000 --no-access-log
 ```
 
 In a second terminal, request a consent URL for account 1, then open it in a browser signed in as that school account. Repeat for accounts 2 to 4.
@@ -309,7 +324,7 @@ Set all three variables in the server process environment to enable the endpoint
 - `CLASSROOM_ACCESS_TOKEN` is a temporary Google OAuth access token from the authorized school account. It needs the read scopes for announcements, coursework, and materials appropriate to that account's role.
 - `CLASSROOM_PROBE_KEY` is a separate temporary key for the internal endpoint. Pass it in the `Authorization: Bearer` header.
 
-From `apps/api`, `"$venv_dir/bin/python" -m uvicorn app.main:app --host 127.0.0.1` starts a local server. The endpoint is `GET /internal/classroom/posts`.
+From `apps/api`, `"$venv_dir/bin/python" -m uvicorn app.main:app_from_environment --factory --host 127.0.0.1` starts a local server. The endpoint is `GET /internal/classroom/posts`.
 
 The reader keeps `creationTime`, `scheduledTime`, and `updateTime` separate. This probe predates the [stored posts](#read-and-store-classroom-posts), which decide the publication time.
 

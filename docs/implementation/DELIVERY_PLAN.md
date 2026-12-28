@@ -57,7 +57,7 @@ The [phase 4 plan](PHASE_4_PLAN.md) has the milestones and rules.
 
 - **Goal and scope:** Connect all school sections and release web and an installable APK to a small group.
 - **Files and components:** Web, Android APK, backend, jobs, dashboard, and results in `docs/testing/`.
-- **Prerequisites:** Approved hosting, privacy and retention decisions, critical authorization checks, and pilot participant selection.
+- **Prerequisites:** The [school's computer](../decisions/ADR-004-hosting.md) with its public address, privacy and retention decisions, critical authorization checks, and pilot participant selection.
 - **Steps:** Deploy the pilot, install the APK, try real links and chat, and measure after-school peak behavior.
 - **Tests and acceptance:** Repeat critical checks, run T-11, and record results and issues before expansion.
 - **Risks and approval:** Traffic spikes, source outages, and Android device differences. The administrator approves expansion after reviewing the pilot.

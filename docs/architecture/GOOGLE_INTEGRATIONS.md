@@ -24,7 +24,7 @@ A server job reads the four reader accounts and stores posts in the database. Ch
 
 The three reads run every day, also on Fridays, Saturdays, and holidays, because teachers publish on these days too.
 
-The read is a local command until hosting is chosen. A failed or partial sync keeps the previous stored data, and answers name the affected subjects as not checked. Posts published between syncs appear at the next run. This is the initial schedule. Measure coverage and sync duration, then adjust the interval if needed.
+On the school's computer a [timer](../../deploy/README.md#what-runs) starts the read at these times and after every start of the computer. Until that computer is set up, the read is a local command. A failed or partial sync keeps the previous stored data, and answers name the affected subjects as not checked. A read that failed is repeated until it succeeds. Posts published between syncs appear at the next run. This is the initial schedule. Measure coverage and sync duration, then adjust the interval if needed.
 
 ## Reader Account Authorization
 

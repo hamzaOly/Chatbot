@@ -156,3 +156,14 @@ class RetentionTests(FamilyCase):
             self.assertEqual(self.count(Student), len(STUDENTS))
         self.assertIn("The records were deleted.", self.run_command("delete")[1])
         self.assertEqual(self.count(Student), 0)
+
+    def test_the_nightly_schedule_deletes_without_a_question(self):
+        def ask(prompt):
+            self.fail("Nobody is there to answer.")
+
+        self.now = datetime(2027, 12, 1, 9, tzinfo=UTC)
+        for expected in ("The records were deleted.", "Nothing was deleted."):
+            output = io.StringIO()
+            self.assertEqual(main(["delete", "--yes"], output, self.retention, ask), 0)
+            self.assertIn(expected, output.getvalue())
+        self.assertEqual(self.count(Student), 0)

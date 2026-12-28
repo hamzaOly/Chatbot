@@ -2,7 +2,7 @@
 
 [Privacy and access control](PRIVACY_AND_ACCESS_CONTROL.md) · [Phase 3 plan](../implementation/PHASE_3_PLAN.md) · [Published policy](https://hamzaoly.github.io/al-safwa-assistant-site/privacy.html)
 
-**Status:** Draft of 2026-12-27. The owner approved decisions P1 to P9 on the same day. The text about teachers and messages was added after that and still needs the owner's review. The school has not reviewed the text, and it is not published. The published policy does not mention the student list, families, students who sign in, teachers, or messages, so real student names must not be saved, and no real family may use the messages, before this text is approved and published.
+**Status:** Draft of 2026-12-27. The owner approved decisions P1 to P9 on the same day. The text about teachers and messages, and the paragraph about the school's computer and Cloudflare, were added after that and still need the owner's review. The school has not reviewed the text, and it is not published. The published policy does not mention the student list, families, students who sign in, teachers, or messages, so real student names must not be saved, and no real family may use the messages, before this text is approved and published.
 
 ## Decisions Approved by the Owner
 
@@ -12,7 +12,7 @@
 | P2 | How long is a family kept without a child in a current list? | It is deleted together with the old student list. |
 | P3 | When is a sign-in account deleted? | 12 months after its last Google sign-in, or earlier on request. No session lasts longer than that. |
 | P4 | How long is the administration record kept? | 12 months. It holds actions, numbers, and times, without names. |
-| P5 | How long do backups keep deleted data? | At most 30 days. This starts when hosting is chosen. |
+| P5 | How long do backups keep deleted data? | At most 30 days. |
 | P6 | How quickly is a deletion request answered? | Within 14 days, after the school confirms who is asking. |
 | P7 | Which contact is published? | An address that belongs to the school instead of a personal one. |
 | P8 | How long are messages with teachers kept? | As long as the student list in P1. |
@@ -77,6 +77,8 @@ These sections are added to the published policy, or replace the section with th
 
 ### Storage and security
 
+> The assistant runs on a computer at the school, and the information is stored there. What you send and receive passes through Cloudflare, an internet company that connects visitors to this computer. Encrypted backups are kept on a second disk.
+>
 > Students' names, messages, and the names and email addresses of signed-in users and teachers are stored encrypted. Family links and session keys are stored only as one-way codes, so a copy of the database cannot be used to open them. Only the school's administrators can see the student list and the families. A teacher sees a student's name only after the student's family writes to them. The assistant checks a user's access again on every request.
 
 ### Asking for access, correction, or deletion
@@ -94,15 +96,16 @@ The text above promises some things the system does not do yet.
 | Names, emails, and messages are encrypted, links and session keys are hashed, and access is checked on every request. | Implemented and tested with invented data (V-22, V-26 to V-29, V-43). |
 | The Excel file and typed names are not stored. | Implemented. |
 | Chat questions stay on the device. | True for the keyword rules. The text must change before a language model is added. |
-| Old lists, families, messages, inactive accounts, and old records are deleted on time. | **Partly.** A local command shows what is due and deletes it after confirmation (V-31, V-43). Nothing runs on a schedule yet. That is set up with hosting. |
-| Classroom content is deleted when the term ends. | **Partly.** The same local command deletes it (V-40), and nothing runs on a schedule yet. |
+| Old lists, families, messages, inactive accounts, and old records are deleted on time. | **Partly.** A local command shows what is due and deletes it after confirmation (V-31, V-43). A nightly job does the same without a question. It is rehearsed (V-66), and starts with the school's computer. |
+| Classroom content is deleted when the term ends. | **Partly.** The same command and nightly job delete it (V-40). |
 | Everything the assistant keeps is described. | Written above, including teachers and [messages](../implementation/PHASE_3_PLAN.md#36-teachers-and-messages). The owner and the school have not reviewed the new parts. |
 | Teachers' announcements may name children, and the text above does not say so. | **Open.** Attendance lists and questions about absences are not stored (V-49, V-54). Other announcements, such as thanks to a pupil, are stored and shown to the families of the section. Some also contain a number that looks like a phone number. The owner and the school decide on the text. |
 | Opening a conversation is recorded, and both sides know that the administration can open it. | Implemented and tested with invented data (V-43, V-44). |
 | The administrator can delete an account on request. | Implemented and tested with invented data (V-31). A student is deleted by importing the list without them. |
 | The administrator can show the information held about a person. | **Missing.** The dashboard shows families and children, but not one person's full record. |
-| Backups are kept for 30 days. | **Open** until hosting is chosen. Nothing is backed up today. |
-| Data is stored on the school's server. | **Open.** Development runs on the owner's computer, which is not a school server. |
+| Backups are encrypted and kept for 30 days. | **Partly.** Implemented and tested with invented data (V-65, V-66). It starts with the school's computer. Nothing is backed up today. |
+| Data is stored on the school's computer. | **Open.** The owner chose this on 2026-12-28 ([ADR-004](../decisions/ADR-004-hosting.md)). The computer is not set up yet, and development runs on the owner's computer. |
+| What families send and receive passes through Cloudflare. | Written above. The owner and the school have not reviewed it, and someone qualified should confirm that this is allowed. |
 
 ## Questions for the School
 

@@ -66,6 +66,12 @@ class ClientDemoTests(MigratedDatabaseCase):
         self.assertIn("fake build", self.client.get("/").text)
         self.assertEqual(self.client.get("/client-config").json(), {"google_client_id": "fake-client-id"})
 
+    def test_the_routes_that_link_reader_accounts_are_missing(self):
+        # The tunnel reaches the server from this computer, and only a header tells its visitors apart.
+        for path in ("/admin/reader-accounts", "/admin/reader-accounts/callback"):
+            self.assertEqual(self.client.get(path).status_code, 404)
+        self.assertEqual(self.client.get("/admin/term").status_code, 401)
+
     def test_browsers_ask_for_a_newer_page_before_they_use_their_copy(self):
         page = self.client.get("/")
         self.assertEqual(page.headers["cache-control"], "no-cache")

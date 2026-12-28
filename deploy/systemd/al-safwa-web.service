@@ -1,0 +1,14 @@
+[Unit]
+Description=Al Safwa assistant: the site
+# Never stop trying. After a power cut nobody is there to start it.
+StartLimitIntervalSec=0
+
+[Service]
+# Only this computer can reach the port. Cloudflare Tunnel brings the visitors.
+# Never run app.main here. It also has the routes that link the reader accounts.
+ExecStart=/opt/al-safwa/venv/bin/python -m uvicorn app.client_demo:app_from_environment --factory --host 127.0.0.1 --port 8000 --no-access-log
+Restart=always
+RestartSec=5s
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,9 @@
+[Unit]
+Description=Al Safwa assistant: delete the records whose period is over
+OnSuccess=al-safwa-notice@cleanup.service
+OnFailure=al-safwa-notice@cleanup-fail.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/al-safwa/venv/bin/python -m app.retention delete --yes
+TimeoutStartSec=30min

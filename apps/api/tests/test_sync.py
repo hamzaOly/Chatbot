@@ -285,6 +285,26 @@ class SyncTests(PostCase):
             self.assertEqual(course_key(base + text), "NTAx")
         self.assertNotEqual(course_key(base + "ntax"), "NTAx")
 
+    def test_the_exit_code_says_whether_another_attempt_may_help(self):
+        def answer(status):
+            return lambda request: httpx.Response(status)
+
+        path = "courses/c-math/announcements"
+        self.google.courses["token-1"][2]["courseState"] = "ARCHIVED"
+        for reason, override in (("archived", None), ("closed", answer(403)), ("deleted", answer(404))):
+            with self.subTest(reason=reason):
+                self.google.overrides = {("token-1", path): override} if override else {}
+                self.assertEqual(run_sync(self.syncer(), [1], io.StringIO()), 3)
+        self.google.overrides = {("token-1", path): answer(503)}
+        self.assertEqual(run_sync(self.syncer(), [1], io.StringIO()), 1)
+        # Without account 1, its classes look as if they were archived.
+        self.google.overrides, self.google.courses["token-2"] = {}, [course("c-math", "fakema1")]
+        self.assertEqual(run_sync(self.syncer(tokens(failing=[1])), [1, 2], io.StringIO()), 1)
+        self.assertEqual(run_sync(self.syncer(tokens(failing=[1])), [1], io.StringIO()), 1)
+        # Not one class is found, for example after an upload with wrong links.
+        self.google.courses["token-1"] = [course("c-other", "fakeot1")]
+        self.assertEqual(run_sync(self.syncer(), [1], io.StringIO()), 1)
+
     def test_the_command_records_the_run_and_prints_only_counts(self):
         self.publish("c-math", coursework=[post("1", title="Secret title")])
         output = io.StringIO()

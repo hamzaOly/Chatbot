@@ -9,8 +9,9 @@ An architecture decision record (ADR) captures context, the decision, alternativ
 | [ADR-001: Shared backend](ADR-001-shared-backend.md) | Approved |
 | [ADR-002: MVP stack](ADR-002-mvp-technology-stack.md) | Approved |
 | [ADR-003: Google sign-in](ADR-003-google-sign-in.md) | Approved |
+| [ADR-004: Hosting](ADR-004-hosting.md) | Approved |
 
-Add records for later decisions such as hosting, language model provider, and semantic search if evaluation shows that it is needed.
+Add records for later decisions such as the language model provider, and semantic search if evaluation shows that it is needed.
 
 ## Multi-account Classroom probe
 
@@ -449,7 +450,8 @@ term. Terms and sections stay, because they hold no personal information.
 
 A local command shows the counts, asks for confirmation, and deletes in one transaction only
 if the counts are unchanged. The preview runs the same deletion and undoes it, so the two
-cannot disagree. A schedule is added with hosting, because it needs a machine that is always on.
+cannot disagree. On the school's computer the same command runs after the
+[nightly backup](#nightly-backup-and-cleanup).
 
 The administrator finds an account by its full email, as given in the deletion request. A
 list of masked emails was rejected, because two people can look the same in it. Deletion also
@@ -696,9 +698,8 @@ stay reachable for the full 120 days.
 
 An open page asks the server again. An open conversation asks every 15 seconds, lists and counts
 every 30 seconds, and a page that becomes visible asks at once. A hidden page asks nothing.
-WebSockets would show a message a few seconds earlier, but every open page would hold a connection,
-and the hosting is not chosen yet. Phone notifications need a public address, so they follow the
-hosting.
+WebSockets would show a message a few seconds earlier, but every open page would hold a connection.
+Phone notifications need a public address, so they follow the domain.
 
 After a failed send, the page reads the conversation before it reports a failure. The message may
 have arrived although the answer was lost, and sending it again would show it twice.
@@ -804,3 +805,63 @@ once, so the page never starts empty.
 
 Opening the archive is not recorded, unlike opening a conversation. The posts were published to whole
 classes.
+
+## Services of the school's computer
+
+The site and the jobs are systemd services in [deploy/systemd](../../deploy/systemd). systemd is
+already part of Ubuntu, starts them again after a failure or a power cut, and knows the school's time
+zone. Docker was rejected, because it is one more program to install, update, and protect on a
+computer that runs a single application. cron was rejected, because it neither repeats a failed job
+nor makes up for one that the computer missed.
+
+The services belong to the computer and not to a signed-in user, so they can be locked down: they have
+an account of their own and cannot change the disk. The settings for all of them are in one shared
+file, so a new service cannot miss the account or the protection. Services of a signed-in user were
+considered, because they could have been rehearsed without any change. They cannot be protected in the
+same way.
+
+The site does not wait for the internet, and it also starts when PostgreSQL does not. It answers as
+soon as the database does. Every start of the computer is followed by a read, because a power cut may
+have stopped one or hidden its time.
+
+## When a read counts as failed
+
+`app.sync` returned 1 for every class that it could not read. An archived class would then have been
+reported as a failure three times a day, and a real failure would have been lost among these reports.
+Now 3 means that every account answered and the remaining classes cannot be read by any of them. 1
+means that another attempt may help, that an account has to be linked again, or that not one class
+was read. Only 1 and 2 are repeated and reported. The dashboard shows both cases.
+
+A failed read is repeated until it succeeds, first after 5 minutes and later every 30 minutes at most.
+Stopping after three attempts was rejected. An outage of an hour at 18:05 would have left every answer
+of the evening unchecked.
+
+## Nightly backup and cleanup
+
+`app.backup` stores PostgreSQL's own export in one encrypted file on a second disk. The backup has its
+own key, so a found disk opens nothing, and the names and messages inside are still encrypted with the
+other keys. The file gets its final name only after it was read back from the disk, so an interrupted
+or damaged backup never looks complete. The export is held in memory, which suits a database of this
+size. Copying the database's folder was rejected, because a copy of a running database can be unusable.
+gpg was rejected, because the application already has the encryption that is needed.
+
+A missing backup disk is an error. Creating the folder would have filled the computer's own disk, and
+nobody would have noticed. Backups that are 30 days old are deleted even when no new one can be saved,
+because the privacy policy promises that period.
+
+The cleanup of old records asks nobody at night, so it runs only after a successful backup. If a wrong
+date for a term made records look old, they could still be restored for 30 days.
+
+## Reports to an outside service
+
+Every job reports its result to an address outside the school. A computer without power or internet
+cannot report anything, so only someone outside notices its silence. The report names the job and its
+result. Email from the school's computer was rejected for this reason, and because it needs the password
+of an email account. The service is not chosen yet, and it needs the owner's approval.
+
+## No ready-made app in the main module
+
+`app.main` created its app when it was imported. The web app imports this module for its routes, so the
+site could not start when the file of the reader accounts was missing, although it never uses that file.
+The rehearsal of the services found this. The app is now created only by the command that runs it, with
+`--factory`.

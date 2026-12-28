@@ -19,6 +19,7 @@ from .models import AppUser, AuditEvent, ClassInvite, ClassPost, Conversation, F
 LIST_AFTER_TERM = timedelta(days=120)
 ACCOUNT_AFTER_SIGN_IN = timedelta(days=365)
 AUDIT_EVENT = timedelta(days=365)
+BACKUP = timedelta(days=30)
 
 
 class RetentionError(Exception):
@@ -114,7 +115,8 @@ def main(
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("check", help="Show what is due and delete nothing.")
-    commands.add_parser("delete", help="Show what is due and delete it after confirmation.")
+    deletion = commands.add_parser("delete", help="Show what is due and delete it after confirmation.")
+    deletion.add_argument("--yes", action="store_true", help="Do not ask. For the nightly schedule.")
     args = parser.parse_args(argv)
 
     def say(text: str) -> None:
@@ -129,7 +131,7 @@ def main(
     if args.command == "check" or not any(asdict(due).values()):
         say("Nothing was deleted.")
         return 0
-    if ask("This cannot be undone. Type yes to delete: ").strip().lower() != "yes":
+    if not args.yes and ask("This cannot be undone. Type yes to delete: ").strip().lower() != "yes":
         say("Nothing was deleted.")
         return 1
     try:

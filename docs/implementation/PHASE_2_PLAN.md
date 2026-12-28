@@ -52,7 +52,7 @@ The owner does this from their own Google account. No code is involved.
 | `oauth_state` | A SHA-256 hash of the one-time sign-in state, the encrypted PKCE verifier, the account number, and a short expiry. The verifier is encrypted rather than hashed because Google needs the original value during the code exchange. |
 | `sync_run` | Start and end time, status, and per-account counts. It stores no post text. |
 
-Refresh tokens are encrypted with a key read from the `READER_TOKEN_KEY` environment variable, kept outside the repository. While the database and key share one machine this protects mainly against leaked backups and database dumps. Hosting will move the key to a secret store.
+Refresh tokens are encrypted with a key read from the `READER_TOKEN_KEY` environment variable, kept outside the repository. While the database and key share one machine this protects mainly against leaked backups and database dumps. On the [school's computer](../decisions/ADR-004-hosting.md) the keys stay in files that only the assistant's account can read.
 
 **Tests:** migrations apply and roll back on a local test database, encryption round-trips, and a token never appears in an object's text form or in logs.
 
@@ -257,7 +257,7 @@ Using a local sign-in page that is served only when switched on, like the homewo
 - The unverified app warning may worry the people approving the reader accounts. Only those four accounts see it, not parents.
 - If Google later requires verification for these scopes, the fallback is the verification process. Restricted Drive scopes would need a heavier security assessment.
 - Losing `READER_TOKEN_KEY` or `ADMIN_SETUP_KEY` means relinking the accounts. That costs time but exposes no data.
-- Hosting is still open. The production redirect URI, cookie domain, and secret store wait for that decision. The hosting also has to follow the [rules for updating the site](../decisions/README.md#an-open-page-offers-a-newer-version).
+- Hosting is decided in [ADR-004](../decisions/ADR-004-hosting.md). The public address and the redirect URI follow with the domain. Every update has to follow the [rules for updating the site](../decisions/README.md#an-open-page-offers-a-newer-version).
 
 ## Out of Scope
 

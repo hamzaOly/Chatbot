@@ -1,0 +1,13 @@
+[Unit]
+Description=Al Safwa assistant: times of the Classroom read
+
+[Timer]
+# The approved times. READ_TIMES in apps/api/app/posts.py must name the same ones.
+OnCalendar=*-*-* 08:30 Asia/Amman
+OnCalendar=*-*-* 14:30 Asia/Amman
+OnCalendar=*-*-* 18:05 Asia/Amman
+# Also after every start of the computer, because a power cut may have stopped a read or hidden its time.
+OnStartupSec=2min
+
+[Install]
+WantedBy=timers.target

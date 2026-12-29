@@ -2,7 +2,7 @@
 
 [Hosting decision](../docs/decisions/ADR-004-hosting.md) · [API guide](../apps/api/README.md) · [Verification](../docs/testing/VERIFICATION.md)
 
-**Status:** Rehearsed on the development computer with invented data on 2026-12-28. Nothing runs on the school's computer yet, and the domain, the tunnel, and the monitoring service are not set up. Each of these steps needs the owner's approval.
+**Status:** Rehearsed on the development computer with invented data on 2026-12-28. The [school's computer](../docs/decisions/ADR-004-hosting.md) is the development computer itself. The site has been installed on it since 2026-12-29, with invented data. The read and the backup are off. The firewall, the backup disk, the domain, the tunnel, and the monitoring service are not set up, and each needs the owner's approval.
 
 ## What Runs
 
@@ -24,8 +24,10 @@ A read in which some classes cannot be read at all, such as an archived one, is 
 
 - Ubuntu 26.04 with its packages for PostgreSQL 18, Python 3.14 with `venv`, and `curl`. `cloudflared` comes from Cloudflare.
 - It stands in a locked room, because it holds the records and their keys.
-- The firmware starts the computer when the power returns. Sleep is off, and a laptop ignores its closed lid.
-- An account `alsafwa` that nobody signs in with, and a PostgreSQL role of the same name that owns the database `al_safwa`.
+- It stays on day and night, and sleep is off. Lock the screen instead of switching it off.
+- Someone types the disk password after every start. Nobody has to sign in after that.
+- The firewall is on before the site is public. The tunnel needs no open port.
+- An account `alsafwa` that nobody signs in with, and a PostgreSQL role of the same name that owns the database `al_safwa`. [install.sh](install.sh) creates both.
 - The backup disk is mounted at `/mnt/al-safwa-backup` with the option `nofail`, so the computer also starts without it. Create the folder `backups` on the disk while it is mounted. Without the disk the folder is missing, and the backup fails instead of filling the computer's own disk.
 
 | Place | Contents | Who can read it |
@@ -36,19 +38,38 @@ A read in which some classes cannot be read at all, such as an archived one, is 
 | `/etc/al-safwa/keys/` | The reader client file and the three keys | Only `alsafwa` |
 | `/etc/systemd/system/` | The contents of `deploy/systemd` | Everyone. Only `root` changes it. |
 
-Create each key once with `python -m app.crypto generate-key --path FILE`. Keep a copy of the `keys` folder away from the computer, in a safe place. Without `backup.key` no backup can be opened, and without the other two the names and messages inside it stay unreadable.
+[install.sh](install.sh) creates the three keys and never replaces them. Keep a copy of the `keys` folder away from the computer, in a safe place. Without `backup.key` no backup can be opened, and without the other two the names and messages inside it stay unreadable.
 
 ## Install or Update the Services
 
+Build the web client first, and close a local server that uses port 8000. Then run this from the repository:
+
 ```bash
-sudo cp -r deploy/systemd/. /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable --now al-safwa-web.service al-safwa-read.timer al-safwa-backup.timer
+sudo bash deploy/install.sh
 ```
 
-The read timer also starts a read at once. Leave it out until the reader accounts are linked and the owner approved keeping real posts.
+[install.sh](install.sh) creates what is missing: the account, the settings, the keys, and the database. It never replaces them. It then installs the code with the package versions of the project's virtual environment, applies the migrations, and starts the site at <http://localhost:8000>. Run it again after new code. The site is off for a few seconds, and the earlier version stays in `/opt/al-safwa/app.old`.
 
-After new code, apply the database migrations first, and then restart the site with `sudo systemctl restart al-safwa-web`. Replace the page in the [safe order](../docs/decisions/README.md#an-open-page-offers-a-newer-version): first the server, then the new files, and `index.html` last.
+The settings start with the address of this computer only. For the public address, change `PUBLIC_URL` and `SIGNIN_ORIGINS` in `/etc/al-safwa/server.env`, and restart the site with `sudo systemctl restart al-safwa-web`.
+
+The script does not start the jobs. Start the backup when its disk is connected, and the read when the reader accounts are linked and the owner approved keeping real posts. The read timer also starts a read at once:
+
+```bash
+sudo systemctl enable --now al-safwa-backup.timer
+sudo systemctl enable --now al-safwa-read.timer
+```
+
+Invented records must not stay beside real ones. Before the first real record, delete the trial's database, and let the script create an empty one:
+
+```bash
+sudo systemctl stop al-safwa-web
+sudo -u postgres dropdb al_safwa
+sudo bash deploy/install.sh
+```
+
+## Memory
+
+Daily work on the same computer can fill its memory. Linux then closes a program, and `OOMScoreAdjust` in [systemd/al-safwa-web.service](systemd/al-safwa-web.service) makes it choose the site last. PostgreSQL already has the same setting. The site may use 1 GB at most, so a fault in it does not take the memory from everything else. The jobs have no such protection, because a job that is stopped runs again.
 
 ## Look at the State
 

@@ -104,7 +104,7 @@ The text above promises some things the system does not do yet.
 | The administrator can delete an account on request. | Implemented and tested with invented data (V-31). A student is deleted by importing the list without them. |
 | The administrator can show the information held about a person. | **Missing.** The dashboard shows families and children, but not one person's full record. |
 | Backups are encrypted and kept for 30 days. | **Partly.** Implemented and tested with invented data (V-65, V-66). It starts with the school's computer. Nothing is backed up today. |
-| Data is stored on the school's computer. | **Open.** The owner chose this on 2026-12-28 ([ADR-004](../decisions/ADR-004-hosting.md)). The computer is not set up yet, and development runs on the owner's computer. |
+| Data is stored on the school's computer. | **Open.** The owner chose this on 2026-12-28 ([ADR-004](../decisions/ADR-004-hosting.md)). It is the computer that is also used for development and daily work. The site is installed on it with invented data only. |
 | What families send and receive passes through Cloudflare. | Written above. The owner and the school have not reviewed it, and someone qualified should confirm that this is allowed. |
 
 ## Questions for the School

@@ -810,8 +810,8 @@ classes.
 
 The site and the jobs are systemd services in [deploy/systemd](../../deploy/systemd). systemd is
 already part of Ubuntu, starts them again after a failure or a power cut, and knows the school's time
-zone. Docker was rejected, because it is one more program to install, update, and protect on a
-computer that runs a single application. cron was rejected, because it neither repeats a failed job
+zone. Docker was rejected, because it is one more program that the assistant would depend on, and
+it adds nothing that a single application needs. cron was rejected, because it neither repeats a failed job
 nor makes up for one that the computer missed.
 
 The services belong to the computer and not to a signed-in user, so they can be locked down: they have
@@ -865,3 +865,29 @@ of an email account. The service is not chosen yet, and it needs the owner's app
 site could not start when the file of the reader accounts was missing, although it never uses that file.
 The rehearsal of the services found this. The app is now created only by the command that runs it, with
 `--factory`.
+
+## The service on the computer for daily work
+
+On 2026-12-29 the owner chose the development computer for the service too.
+[ADR-004](ADR-004-hosting.md) has the consequences.
+
+The installed site is separate from the development in the repository. It has its own account, code,
+packages, database, and keys, so an unfinished change or a test cannot reach the records of families.
+Both use port 8000, because Google accepts only this local address, so they do not run at the same time.
+
+The memory is shared. The site gets the same protection as PostgreSQL's main process, so Linux closes a browser
+or a development tool first. Reserving memory for the site was rejected, because the reservation has to
+be repeated for every group above it, and the site needs only about 120 MB.
+
+## One script installs and updates
+
+`deploy/install.sh` replaces a list of commands that someone would have to copy in the right order. It
+checks everything that can be missing before it changes anything. Running it again is an update, so
+there is no second way that could be forgotten. It never replaces a key or the settings. When a key is
+missing and the database exists, it stops, because a new key cannot open the stored names.
+
+The script stops the site before it replaces the code, so nobody gets the old server with the new page.
+It takes the package versions from the virtual environment that ran the tests, and accepts only
+finished packages, so no foreign build script runs with administrator rights.
+
+It starts only the site. The read and the backup need decisions that a script cannot make.

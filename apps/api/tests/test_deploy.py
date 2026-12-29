@@ -60,9 +60,37 @@ class ServiceFileTests(TestCase):
             self.assertTrue(path.name.startswith("al-safwa-"), path.name)
             self.assertEqual(values(path, "User"), [])
 
+    def test_a_full_memory_closes_other_programs_before_the_site(self):
+        site = UNITS / "al-safwa-web.service"
+        self.assertEqual((values(site, "OOMScoreAdjust"), values(site, "MemoryMax")), (["-900"], ["1G"]))
+        for path in UNITS.rglob("*"):
+            if path.is_file() and path != site:
+                self.assertEqual(values(path, "OOMScoreAdjust"), [], path.name)
+
     def test_the_example_settings_hold_no_key(self):
         settings = dict(re.findall(r"^(\w+)=(.*)$", (DEPLOY / "server.env.example").read_text(encoding="utf-8"), re.M))
         for name in ("READER_TOKEN_KEY", "NAME_LOOKUP_KEY", "BACKUP_KEY"):
             self.assertNotIn(name, settings)
             self.assertTrue(settings[f"{name}_FILE"].startswith("/etc/al-safwa/keys/"))
         self.assertEqual((settings["SIGNIN_CLIENT_ID"], settings["NOTICE_URL"]), ("", ""))
+
+
+class InstallScriptTests(TestCase):
+    """The script changes the computer, so only its text is checked here."""
+
+    script = (DEPLOY / "install.sh").read_text(encoding="utf-8")
+
+    def test_the_script_is_valid_and_refuses_to_run_without_sudo(self):
+        checked = subprocess.run(["bash", "-n", DEPLOY / "install.sh"], capture_output=True)
+        self.assertEqual((checked.returncode, checked.stderr), (0, b""))
+        self.assertLess(self.script.index("$EUID -eq 0"), self.script.index("useradd"))
+
+    def test_only_the_site_is_started(self):
+        started = re.findall(r"^\s*systemctl (?:enable|start|restart)\b.*$", self.script, re.M)
+        self.assertEqual(started, ["systemctl enable --quiet --now al-safwa-web.service"])
+
+    def test_the_script_creates_the_keys_that_the_settings_name(self):
+        named = re.findall(r"^\w+_KEY_FILE=/etc/al-safwa/keys/([\w-]+)\.key$",
+                           (DEPLOY / "server.env.example").read_text(encoding="utf-8"), re.M)
+        created, = re.findall(r"^for name in (.+); do$", self.script, re.M)
+        self.assertEqual((sorted(created.split()), len(named)), (sorted(named), 3))

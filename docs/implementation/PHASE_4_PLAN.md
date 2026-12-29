@@ -68,7 +68,9 @@ Posts are stored as readable text, because they are published to a whole class. 
 
 The owner approved correcting all three. The classes were read again with the new rules, and the longest school day of a section went from 31 lines to 17. The owner approved the result, and the temporary database was deleted (V-54, V-55).
 
-**First part of 4.3:** on 2026-12-28 the services for the school's computer were written in [deploy](../../deploy/README.md): the site, the read at its three times, a nightly encrypted backup, the cleanup of old records, and a report after each job. `app/backup.py` saves and restores the backups. The read now tells the schedule whether another attempt may help, and the cleanup can run without a question. 287 API tests pass (V-65). The services ran on a separate PostgreSQL on the owner's computer, with invented data. They came back by themselves after six simulated power cuts (V-66). Nothing was installed. Setting up the school's computer is the next part, and needs its own approval.
+**First part of 4.3:** on 2026-12-28 the services for the school's computer were written in [deploy](../../deploy/README.md): the site, the read at its three times, a nightly encrypted backup, the cleanup of old records, and a report after each job. `app/backup.py` saves and restores the backups. The read now tells the schedule whether another attempt may help, and the cleanup can run without a question. 287 API tests pass (V-65). The services ran on a separate PostgreSQL on the owner's computer, with invented data. They came back by themselves after six simulated power cuts (V-66). Nothing was installed.
+
+**Second part of 4.3:** on 2026-12-29 the owner chose the development computer as the school's computer, and approved installing the services on it with invented data. An [install script](../../deploy/install.sh) was written and rehearsed (V-68). The owner ran it on the same day, and the site started by itself after a restart (V-69). The reads and the backup stay off. They need the backup disk and the owner's approval to keep real posts.
 
 **Plan of 4.4:** on 2026-12-28 the owner approved the rules and this order.
 

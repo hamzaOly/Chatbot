@@ -9,6 +9,10 @@ StartLimitIntervalSec=0
 ExecStart=/opt/al-safwa/venv/bin/python -m uvicorn app.client_demo:app_from_environment --factory --host 127.0.0.1 --port 8000 --no-access-log
 Restart=always
 RestartSec=5s
+# Daily work on this computer can fill its memory. Linux then closes a program of that work before the site.
+OOMScoreAdjust=-900
+# The site needs about 120 MB. If a fault makes it grow, only the site is started again.
+MemoryMax=1G
 
 [Install]
 WantedBy=multi-user.target

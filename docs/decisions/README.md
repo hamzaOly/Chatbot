@@ -891,3 +891,15 @@ It takes the package versions from the virtual environment that ran the tests, a
 finished packages, so no foreign build script runs with administrator rights.
 
 It starts only the site. The read and the backup need decisions that a script cannot make.
+
+## Firewall of the school's computer
+
+On 2026-12-29 the firewall was turned on. Before that, everybody on the school's Wi-Fi, which has no
+password, could reach the remote desktop and AnyDesk on the computer that will hold the records.
+
+ufw is a part of Ubuntu, so nothing was installed. It refuses everything that comes from the network,
+because the site is reached only from the inside. A list of ports to close was rejected, because a
+program that is installed later would be open until somebody notices it.
+
+The owner uses the remote desktop from a device in Tailscale, so this way stays open. Allowing it for
+the school's network was rejected, because the password would then be its only protection.

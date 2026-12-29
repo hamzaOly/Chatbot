@@ -2,7 +2,7 @@
 
 [Hosting decision](../docs/decisions/ADR-004-hosting.md) · [API guide](../apps/api/README.md) · [Verification](../docs/testing/VERIFICATION.md)
 
-**Status:** Rehearsed on the development computer with invented data on 2026-12-28. The [school's computer](../docs/decisions/ADR-004-hosting.md) is the development computer itself. The site has been installed on it since 2026-12-29, with invented data. The read and the backup are off. The firewall, the backup disk, the domain, the tunnel, and the monitoring service are not set up, and each needs the owner's approval.
+**Status:** Rehearsed on the development computer with invented data on 2026-12-28. The [school's computer](../docs/decisions/ADR-004-hosting.md) is the development computer itself. The site has been installed on it since 2026-12-29, with invented data. The read and the backup are off. The firewall is on. The backup disk, the domain, the tunnel, and the monitoring service are not set up, and each needs the owner's approval.
 
 ## What Runs
 
@@ -26,7 +26,7 @@ A read in which some classes cannot be read at all, such as an archived one, is 
 - It stands in a locked room, because it holds the records and their keys.
 - It stays on day and night, and sleep is off. Lock the screen instead of switching it off.
 - Someone types the disk password after every start. Nobody has to sign in after that.
-- The firewall is on before the site is public. The tunnel needs no open port.
+- The [firewall](#firewall) is on before the site is public.
 - An account `alsafwa` that nobody signs in with, and a PostgreSQL role of the same name that owns the database `al_safwa`. [install.sh](install.sh) creates both.
 - The backup disk is mounted at `/mnt/al-safwa-backup` with the option `nofail`, so the computer also starts without it. Create the folder `backups` on the disk while it is mounted. Without the disk the folder is missing, and the backup fails instead of filling the computer's own disk.
 
@@ -66,6 +66,16 @@ sudo systemctl stop al-safwa-web
 sudo -u postgres dropdb al_safwa
 sudo bash deploy/install.sh
 ```
+
+## Firewall
+
+```bash
+sudo bash deploy/firewall.sh
+```
+
+[firewall.sh](firewall.sh) turns on Ubuntu's own firewall, also for later starts. It refuses every connection that comes from the network, and leaves the connections that this computer opens, such as the tunnel, the reads, and printing. The one exception is the owner's remote desktop on port 3389, and only through Tailscale. AnyDesk then works through its own servers and no longer directly inside the school's network.
+
+`sudo ufw status verbose` shows the rules, and `journalctl -k --grep 'UFW BLOCK'` shows what was refused. Answers of devices that a program searches for in the network, such as a television for casting, can be refused too.
 
 ## Memory
 

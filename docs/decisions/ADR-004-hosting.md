@@ -26,7 +26,7 @@ A separate computer with a security chip was recommended for the service, becaus
 - Someone at the school is responsible for the computer. The assistant cannot be repaired from outside until remote access is agreed on.
 - The computer holds the database and its keys, so a thief would have both. Its disk is encrypted, and the password is typed at every start, because the computer has no security chip. After a power cut the site stays off until someone types it. A battery (UPS) would bridge short cuts. Leaving the password on a USB stick in the computer was rejected, because a thief would take both.
 - Daily work can fill the memory, which happened on three days in 30 days. Linux then closes other programs before the site.
-- Whoever uses the computer with administrator rights can read the records and their keys. The firewall has to be on before the site is public.
+- Whoever uses the computer with administrator rights can read the records and their keys. The firewall refuses every connection from the school's network. The owner's remote desktop works only from the owner's own devices, through Tailscale.
 - What families send and receive passes through Cloudflare. The privacy policy has to say so before real families use the site.
 - A theft or fire would take the computer and the backup disk together. The keys are also kept somewhere else, and so should one of the backups be, within its 30 days.
 - The only fixed cost is the domain, about 11 USD a year.

@@ -94,3 +94,20 @@ class InstallScriptTests(TestCase):
                            (DEPLOY / "server.env.example").read_text(encoding="utf-8"), re.M)
         created, = re.findall(r"^for name in (.+); do$", self.script, re.M)
         self.assertEqual((sorted(created.split()), len(named)), (sorted(named), 3))
+
+
+class FirewallScriptTests(TestCase):
+    """The script changes the computer, so only its text is checked here."""
+
+    script = (DEPLOY / "firewall.sh").read_text(encoding="utf-8")
+
+    def test_the_script_is_valid_and_refuses_to_run_without_sudo(self):
+        checked = subprocess.run(["bash", "-n", DEPLOY / "firewall.sh"], capture_output=True)
+        self.assertEqual((checked.returncode, checked.stderr), (0, b""))
+        self.assertLess(self.script.index("$EUID -eq 0"), self.script.index("ufw default"))
+
+    def test_only_the_remote_desktop_through_tailscale_is_allowed(self):
+        self.assertIn("\nufw default deny incoming\n", self.script)
+        allowed = re.findall(r"^ufw (?:allow|limit|route)\b.*$", self.script, re.M)
+        self.assertEqual([rule.partition(" comment ")[0] for rule in allowed],
+                         ["ufw allow in on tailscale0 to any port 3389 proto tcp"])
